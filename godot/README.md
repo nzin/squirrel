@@ -17,7 +17,7 @@ Controls: **Space** jump, **Shift** throw the equipped weapon, **Q** switch weap
 A *game* is a series of **runs**:
 
 1. A run lasts **60 seconds** (progress line along the bottom, timer at the top). Every run is harder: faster scrolling, closer spawns, and a different cast of opponents (see below).
-2. **Every 3rd run ends with a boss** (giant beaver, a cleaver-wielding boar, a pink virus-lobbing monster, then a tougher cycle; the boar and the monster use local-only licensed art, see `CREDITS.md` - without it a giant croco and a giant skunk take their places). The monster (18 hp) walks in, then swings its tail to **lob viruses** that arc up and come down on you (yellow blink as the warning; jump, or shoot them down with an acorn) before it charges like the others. You get extra acorns, the boss charges after a red blink telegraph, and when it is defeated it goes down in a string of big explosions (bigger than a chestnut's, with a white flash); the run ends 2 seconds later while the game keeps running.
+2. **Every 3rd run ends with a boss** (giant beaver, a cleaver-wielding boar, a pink virus-lobbing monster, a club-swinging cyclops at the end of night run 12, then a tougher cycle; the boar, the monster and the cyclops use local-only licensed art, see `CREDITS.md` - without it a giant croco, a giant skunk and a giant beaver take their places). The monster (18 hp) walks in, then swings its tail to **lob viruses** that arc up and come down on you (yellow blink as the warning; jump, or shoot them down with an acorn) before it charges like the others. You get extra acorns, the boss charges after a red blink telegraph, and when it is defeated it goes down in a string of big explosions (bigger than a chestnut's, with a white flash); the run ends 2 seconds later while the game keeps running.
 3. A finished run pays a completion bonus, then the screen **fades** to the **shop**; choosing *Next run* fades into the next run (the shop never shows a run number; to begin a game at a later run use `START_AT`, see below).
 4. You have **3 lives** (small squirrels under the score, max 6). A hit costs one; you get back up after a moment, blinking and invulnerable, with the obstacle that killed you cleared away. Losing the last life ends the game; *Restart* begins a new one. **Coins, weapons and upgrades reset every game**; only the best score, best run and the language are saved (`user://squirrel.cfg`).
 
@@ -48,19 +48,26 @@ Data-driven in `scripts/enemy.gd` (`ai`, `shoot`, `shoot_from` in `KINDS`); each
 
 | Enemy | Movement | Runs | Shoots (from run) |
 |---|---|---|---|
-| Skunk | walks | all runs | gas cloud rolling on the ground (3) |
+| Skunk | walks | 1-10 (and the day runs after) | gas cloud rolling on the ground (3) |
 | Bird | sine wave | all runs | never shoots |
 | Pterodactyl | blinks, then **dives** at you | 2+ (on clouds) | fireballs (5) |
-| Beaver | blinks, then **charges** | 2-3 | - |
-| Mole | **tunnels toward you**, surfaces just ahead | 3-6 | - |
+| Beaver | blinks, then **charges** | 2-3, 11-12 (night) | - |
+| Mole | **tunnels toward you**, surfaces just ahead | 3-6 (day runs after) | - |
 | Croco | **leaps** | 4, 6 | - |
 | Owl *(local art only)* | slow wide **swoops**, blinking | 5-9 | - |
 | Bee *(local art only)* | fast **zigzag**, in swarms of 3 | 8-9 | - |
+| Snake *(local art only)* | **slithers** fast along the ground (only its head and neck are solid; the long body is harmless) | 11-12 (night) | - |
 | Raccoon *(local art only)* | prowls, stands up and **throws nuts** at you (a lob), eats, walks on | 7, 9 | nuts |
 
-Each run has its own cast (`Game.RUN_KINDS`): the **bird is in every run** and the **pterodactyl in every run from 2**, plus: run 1 skunk only; 2 skunk + beaver; 3 skunk + beaver + mole; 4 skunk + mole + croco; 5 skunk + mole + owl; 6 skunk + mole + croco + owl; 7 skunk + owl + raccoon; 8 skunk + owl + bee swarm; 9 skunk + owl + bee swarm + raccoon. From run 10 the casts start over (tougher through the armor and speed scaling; the pterodactyl stays). The owl, bee and raccoon need their local art: without it they are replaced by the pterodactyl, beaver and croco (`Game.RUN_KIND_FALLBACK`, never twice in a run). Spawns get denser over three runs, then ease off.
+Each run has its own cast (`Game.RUN_KINDS`): the **bird is in every run** and the **pterodactyl in every run from 2**, plus: run 1 skunk only; 2 skunk + beaver; 3 skunk + beaver + mole; 4 skunk + mole + croco; 5 skunk + mole + owl; 6 skunk + mole + croco + owl; 7 skunk + owl + raccoon; 8 skunk + owl + bee swarm; 9 skunk + owl + bee swarm + raccoon. The night runs have their own casts (bird and pterodactyl as always, plus the phoenix from 10 and the snake from 11, with local art): run 10 skunk; runs 11 and 12 beaver only (no skunk, and no mole in 12). From run 13 the day casts start over at run 4 (tougher through the armor and speed scaling). The owl, bee and raccoon need their local art: without it they are replaced by the pterodactyl, beaver and croco (`Game.RUN_KIND_FALLBACK`, never twice in a run). Spawns get denser over three runs, then ease off.
 
 **Night mode (runs 10-12)**: everything is darker, the sky most (the shots and popups stay bright, the HUD text turns white), and a **torch** - a candle in a cage on a pole, with an animated 7-frame flame and a warm glow - is planted in the ground every 800-1200 px of scrolling (`Torch`, scenery behind everything, not an obstacle). Its pictures are local-only (`private/torch.png`, `private/flame_1..7.png`, built by `tools/make_torch_art.py`); without them a drawn torch with a flickering flame is used. Runs 13 and up are back to daylight.
+
+**The cyclops (boss of run 12, local art only)** has 24 hp (+4 per cycle) and pays 100 coins. It walks in, then **stomps an earthquake**: it plants its club (yellow blink as the warning), jumps and lands, a low **ground wave** rolls along the floor (jump it, or shoot it down) and **the screen shakes**; after a few earthquakes it raises its club (red blink) and **charges** across the screen like the other bosses. Its 20 frames are local-only (`private/cyclop_1..20.png`, built by `tools/make_cyclop_art.py`); without them a giant beaver takes its place, earthquakes included.
+
+**The snake (night runs 11-12, local art only)** is a fast ground opponent with 2 hp (4-frame slither, 6 coins); its art is local-only (`private/snake_1..4.png`, built by `tools/make_snake_art.py`) and without it it never spawns.
+
+**The phoenix (night runs 10-12, local art only)**: burning ashes (4-frame fire) roll in along the ground, harmless; once on screen a phoenix is **born from the fire** (5 frames), **flies** (8-frame flap) up to a hovering height on the right of the screen, where it bobs and **throws aimed fireballs** every 1.5-2.2 s (yellow blink as the warning; shoot them down, or jump), then flies off to the left after 8 seconds. It has 4 hp (+ the armor scaling), pays 15 coins, and only one is around at a time; none during the boss fight. Its art is local-only (`private/phoenix_1..17.png`, `private/fireball_1..3.png`, built by `tools/make_phoenix_art.py`): without it the phoenix simply never spawns.
 
 There are no shielded opponents: every shot hurts whatever side it comes from.
 
