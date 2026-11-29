@@ -76,9 +76,12 @@ without it.
 | `private/raccoon_1..9.png` | the raccoon (run 9+): 4 prowling frames, plus sitting up, holding a pot, raising it to throw, and eating; it throws nuts at the squirrel | **none: no raccoons spawn** |
 | `private/diver_1..5.png`, `private/diver_harpoon.png` | the Diver Armor (one-run shop item): the squirrel as an animated diver, and the harpoon it throws (made by `tools/make_diver_art.py` from five source frames kept in `misc/diver/`) | the squirrel sprite and a drawn harpoon |
 | `private/virus_1..9.png`, `private/virus_bomb.png` | the third boss (run 9, 18, ...): a pink monster with viruses on its back, 4 walking frames and 5 throwing poses, and the virus it lobs (made by `tools/make_virus_boss_art.py` from nine source frames kept in `misc/virus/`) | a giant skunk that lobs a drawn virus |
+| `private/torch.png`, `private/flame_1..7.png` | the night-mode torch (runs 10-12): a candle in a cage on a pole, and its 7-frame flame animation (made by `tools/make_torch_art.py` from two source images kept in `misc/night/`) | a drawn torch and a flickering drawn flame |
 | `private/boar_1..3.png` | the second boss (run 6, 12, ...) with a cleaver-wielding boar, 3 frames for a pseudo animation | a giant croco |
 
 The virus monster frames were cut out of screenshots too (flat gray background with faint diagonal lines); their pack and licence are **not recorded yet** either: fill them in and buy the pack before sharing any build.
+
+The torch and flame images were cut out of screenshots too (flat blue-gray background); their pack and licence are **not recorded yet** either: fill them in and buy the pack before sharing any build.
 
 The diver frames were also cut out of screenshots (a flat gray background with guide lines); their pack and licence are **not recorded yet** (fill them in here, and buy the pack, before sharing any build).
 

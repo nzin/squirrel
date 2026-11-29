@@ -63,6 +63,14 @@ const OWL_SPAWN_DISTANCE := 2800
 ## first line, tougher through the armor and speed scaling). The owl, the bee swarm and the raccoon
 ## are licensed local-only art: without it (Enemy.is_available) the public opponents of
 ## RUN_KIND_FALLBACK stand in (never twice in one run).
+## Night mode: runs NIGHT_FROM_RUN to NIGHT_TO_RUN are played at night - everything darker (the sky
+## most), a torch with an animated flame every so often (see Torch), the HUD text in white.
+const NIGHT_FROM_RUN := 10
+const NIGHT_TO_RUN := 12
+const NIGHT_SKY := Color(0.14, 0.16, 0.32)
+const NIGHT_WORLD := Color(0.45, 0.48, 0.7)
+const NIGHT_PLAYER := Color(0.7, 0.72, 0.9)
+const TORCH_SPACING := 800  # scroll px between two torches (plus up to 400 more)
 const PTERO_FROM_RUN := 2
 const RUN_KINDS := [
     ["skunk"],
@@ -77,7 +85,7 @@ const RUN_KINDS := [
 ]
 const RUN_KIND_FALLBACK := {"owl": "ptero", "bee": "beaver", "raccoon": "croco"}
 
-const LAYERS := ["trees", "ground", "air", "clouds", "rainbow", "boxes", "popups", "player", "shots"]
+const LAYERS := ["torches", "trees", "ground", "air", "clouds", "rainbow", "boxes", "popups", "player", "shots"]
 
 # --- game state (whole game) ---
 var profile := Profile.new()   # saved: best score / run, language
@@ -111,6 +119,7 @@ var announce_timer := 0.0
 
 var next_box := 200.0
 var next_tree := 500.0
+var next_torch := 300.0
 var next_skunk := 1000.0
 var next_beaver := 1000.0
 var next_mole := 1200.0
@@ -165,6 +174,7 @@ var _fist_end_played := false
 var shots: Array[Shot] = []
 var boxes: Array[Box] = []
 var trees: Array[TreeProp] = []
+var torches: Array[Torch] = []     # night-mode scenery
 var enemies: Array[Enemy] = []
 var ridden: Enemy = null       # the bird the squirrel is riding (it keeps its place on screen until the next jump)
 var enemy_shots: Array[EnemyShot] = []
@@ -256,6 +266,10 @@ static func kinds_for_run(run_number: int, available := Callable()) -> Array[Str
     return out
 
 
+static func is_night(run_number: int) -> bool:
+    return run_number >= NIGHT_FROM_RUN and run_number <= NIGHT_TO_RUN
+
+
 static func is_boss_run(run_number: int) -> bool:
     return run_number % BOSS_EVERY == 0
 
@@ -280,11 +294,13 @@ func start_run() -> void:
     weapon = "harpoon" if armored else loadout.equipped
     var d := float(run - 1)
     run_kinds = Game.kinds_for_run(run)
+    _apply_night()
     scroll_speed = Cfg.SCROLL_SPEED + 0.25 * minf(d, 8.0)
     # spawns get denser within a group of runs, then ease off for the next group's newcomers
     gap_factor = 1.0 / (1.0 + 0.12 * float((run - 1) % BOSS_EVERY))
     next_box = 200.0
     next_tree = 500.0
+    next_torch = 300.0
     next_skunk = 1000.0
     next_beaver = 1000.0
     next_mole = 1200.0
@@ -306,6 +322,7 @@ func start_run() -> void:
     _clear(shots)
     _clear(boxes)
     _clear(trees)
+    _clear(torches)
     _clear(enemies)
     ridden = null
     _clear(enemy_shots)
@@ -936,6 +953,7 @@ func frame(delta: float) -> void:
         scroll_offset += sp
         _spawn_boxes()
         _spawn_trees()
+        _spawn_torches()
         _spawn_ground_enemies()
         _spawn_birds()
         _spawn_flyers()
@@ -970,6 +988,11 @@ func frame(delta: float) -> void:
             t.update(sp)
         if not t.active:
             _drop(trees, t)
+    for tc: Torch in torches.duplicate():
+        if live:
+            tc.update(sp, gd)
+        if not tc.active:
+            _drop(torches, tc)
     for e: Enemy in enemies.duplicate():
         if live:
             var old_x := e.x
@@ -1109,7 +1132,7 @@ func _hud_state() -> Dictionary:
         "score": score, "acorns": acorns, "coins": loadout.coins, "best": profile.best_score,
         "weapon": weapon_def["name"], "weapon_ammo": weapon_def["ammo"], "chestnuts": loadout.stock_left("chestnut"),
         "run": run, "in_run": phase == "run",
-        "fists": loadout.fists, "lives": loadout.lives, "armored": armored, "armor_hp": armor_hp,
+        "fists": loadout.fists, "lives": loadout.lives, "armored": armored, "armor_hp": armor_hp, "night": Game.is_night(run),
         "health": health, "max_health": loadout.max_health(),
         "matrix": clampf((1.0 - Cfg.time_scale) / (1.0 - FIST_SLOW), 0.0, 1.0),
         "time_left": maxf(0.0, RUN_SECONDS - run_time), "progress": run_time / RUN_SECONDS,
@@ -1167,6 +1190,27 @@ func _spawn_boxes() -> void:
     boxes.append(b)
     last_box_spawn = scroll_offset
     next_box = scroll_offset + randi_range(BOX_SPAWN_DISTANCE, BOX_SPAWN_DISTANCE + 400)
+
+
+## Darken (or restore) the world for night-mode runs: the sky most, the shots and popups stay bright.
+func _apply_night() -> void:
+    var night := Game.is_night(run)
+    background.modulate = NIGHT_SKY if night else Color.WHITE
+    for layer_name: String in ["trees", "ground", "air", "boxes", "rainbow"]:
+        layers[layer_name].modulate = NIGHT_WORLD if night else Color.WHITE
+    layers["clouds"].modulate = NIGHT_SKY.lightened(0.15) if night else Color.WHITE
+    layers["player"].modulate = NIGHT_PLAYER if night else Color.WHITE
+
+
+## Night runs: a torch planted in the ground every so often (scenery behind everything).
+func _spawn_torches() -> void:
+    if not Game.is_night(run) or scroll_offset < next_torch:
+        return
+    var tc := Torch.new()
+    tc.place(Cfg.SPAWN_X, Cfg.SOIL_Y - tc.h + Torch.SINK)
+    layers["torches"].add_child(tc)
+    torches.append(tc)
+    next_torch = scroll_offset + randi_range(TORCH_SPACING, TORCH_SPACING + 400)
 
 
 func _spawn_trees() -> void:

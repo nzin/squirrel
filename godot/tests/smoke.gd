@@ -1221,6 +1221,61 @@ func _initialize() -> void:
     game.start_run()
     check(gap1 == 1.0 and gap3 < gap1 and is_equal_approx(game.gap_factor, 1.0), "spawns get denser over three runs, then ease off")
 
+    print("night mode")
+    check(not Game.is_night(9) and Game.is_night(10) and Game.is_night(11) and Game.is_night(12) and not Game.is_night(13), "runs 10 to 12 are played at night")
+    game.new_game()
+    game.run = 9
+    game.start_run()
+    check(game.background.modulate == Color.WHITE and game.layers["trees"].modulate == Color.WHITE and game.layers["player"].modulate == Color.WHITE, "run 9 is in daylight")
+    game.scroll_offset = 5000.0
+    game._spawn_torches()
+    check(game.torches.is_empty(), "...with no torches")
+    game.run = 10
+    game.start_run()
+    check(game.background.modulate.r < 0.25 and game.background.modulate.b < 0.4, "run 10: the sky is very dark")
+    check(game.layers["trees"].modulate.r < 0.6 and game.layers["ground"].modulate.r < 0.6 and game.layers["boxes"].modulate.r < 0.6, "...and so is everything else (darker than the day)")
+    check(game.layers["player"].modulate.r > game.layers["trees"].modulate.r and game.layers["shots"].modulate == Color.WHITE and game.layers["popups"].modulate == Color.WHITE, "...except the shots and popups, and the squirrel stays readable")
+    game.hud.refresh(game._hud_state())
+    check(game.hud.score_label.get_theme_color("font_color") == Color.WHITE, "the HUD text turns white")
+    var torch_spawns := 0
+    var last_count := 0
+    var torch_x := []
+    for step in 100:
+        game.scroll_offset += 100.0
+        game._spawn_torches()
+        if game.torches.size() > last_count:
+            torch_spawns += 1
+            torch_x.append(game.scroll_offset)
+        last_count = game.torches.size()
+        for tc: Torch in game.torches.duplicate():
+            game._drop(game.torches, tc)
+        last_count = 0
+    var gap_ok := true
+    for k in range(1, torch_x.size()):
+        gap_ok = gap_ok and torch_x[k] - torch_x[k - 1] >= Game.TORCH_SPACING and torch_x[k] - torch_x[k - 1] <= Game.TORCH_SPACING + 500.0
+    check(torch_spawns >= 7 and torch_spawns <= 12 and gap_ok, "a torch is planted on a regular basis (%d over 10000 px, gaps %s)" % [torch_spawns, torch_x])
+    game.scroll_offset += 5000.0
+    game._spawn_torches()
+    var torch: Torch = game.torches[0]
+    check(absf(torch.y + torch.h - (Cfg.SOIL_Y + Torch.SINK)) < 0.5 and torch.x == Cfg.SPAWN_X, "a torch stands on the ground, coming in from the right")
+    var x0 := torch.x
+    torch.update(5.0, 1.0 / 60.0)
+    check(torch.x == x0 - 5.0, "it scrolls with the ground")
+    var seen_frames := {}
+    for i in 40:
+        torch.update(0.0, 1.0 / 60.0)
+        seen_frames[torch.flame_index] = true
+    check(seen_frames.size() == 7, "the flame plays its 7 frames (saw %d)" % seen_frames.size())
+    torch.x = -500.0
+    torch.update(1.0, 1.0 / 60.0)
+    check(not torch.active, "a torch that left the screen is dropped")
+    check(not game.is_ancestor_of(torch) or torch.get_parent() == game.layers["torches"], "torches live in their own layer, behind everything")
+    game.run = 13
+    game.start_run()
+    check(game.background.modulate == Color.WHITE and game.torches.is_empty() and game.layers["player"].modulate == Color.WHITE, "run 13 is back to daylight, torches gone")
+    game.hud.refresh(game._hud_state())
+    check(game.hud.score_label.get_theme_color("font_color") == Color.BLACK, "...and black HUD text")
+
     print("Diver Armor")
     game.new_game()
     _quiet(game)

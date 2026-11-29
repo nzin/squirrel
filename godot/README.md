@@ -60,6 +60,8 @@ Data-driven in `scripts/enemy.gd` (`ai`, `shoot`, `shoot_from` in `KINDS`); each
 
 Each run has its own cast (`Game.RUN_KINDS`): the **bird is in every run** and the **pterodactyl in every run from 2**, plus: run 1 skunk only; 2 skunk + beaver; 3 skunk + beaver + mole; 4 skunk + mole + croco; 5 skunk + mole + owl; 6 skunk + mole + croco + owl; 7 skunk + owl + raccoon; 8 skunk + owl + bee swarm; 9 skunk + owl + bee swarm + raccoon. From run 10 the casts start over (tougher through the armor and speed scaling; the pterodactyl stays). The owl, bee and raccoon need their local art: without it they are replaced by the pterodactyl, beaver and croco (`Game.RUN_KIND_FALLBACK`, never twice in a run). Spawns get denser over three runs, then ease off.
 
+**Night mode (runs 10-12)**: everything is darker, the sky most (the shots and popups stay bright, the HUD text turns white), and a **torch** - a candle in a cage on a pole, with an animated 7-frame flame and a warm glow - is planted in the ground every 800-1200 px of scrolling (`Torch`, scenery behind everything, not an obstacle). Its pictures are local-only (`private/torch.png`, `private/flame_1..7.png`, built by `tools/make_torch_art.py`); without them a drawn torch with a flickering flame is used. Runs 13 and up are back to daylight.
+
 There are no shielded opponents: every shot hurts whatever side it comes from.
 
 - **Armor and enrage**: +1 hp every 3 runs, hit flash, small health bar; below half hp an enemy is faster and red-tinted (**enraged enemies only appear from run 4**).
