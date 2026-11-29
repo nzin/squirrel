@@ -1751,8 +1751,21 @@ func _initialize() -> void:
     check(game.shake > 0.0, "...and the screen shakes")
     game.frame(dt)
     check(game.layers["ground"].position != Vector2.ZERO or game.background.position != Vector2.ZERO, "the layers are nudged while it shakes")
-    for i in 60:
+    check(Game.SHAKE_TIME == 1.0 and Game.SHAKE_PX == 10.0, "the shake lasts 1 s and throws the screen up to 10 px")
+    var shake_max := 0.0
+    var shake_late := 0.0
+    var shake_ticks := 1
+    while game.shake > 0.0 and shake_ticks < 200:
         game.frame(dt)
+        shake_ticks += 1
+        var off: Vector2 = game.layers["ground"].position
+        shake_max = maxf(shake_max, maxf(absf(off.x), absf(off.y)))
+        if game.shake < 0.15:
+            shake_late = maxf(shake_late, maxf(absf(off.x), absf(off.y)))
+    game.frame(dt)
+    check(shake_ticks >= 58 and shake_ticks <= 62, "...it lasts about one second (%d ticks)" % shake_ticks)
+    check(shake_max > 7.0 and shake_max <= 10.0, "...strong: the screen moves up to %.1f px (never over 10)" % shake_max)
+    check(shake_late < shake_max, "...and dies down at the end (%.1f px in the last 0.15 s)" % shake_late)
     check(game.shake == 0.0 and game.layers["ground"].position == Vector2.ZERO and game.background.position == Vector2.ZERO, "...and settle back when it is over")
     game.squirrel.y = game.squirrel.ground_y
     wave.x = game.squirrel.x

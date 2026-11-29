@@ -17,8 +17,9 @@ const COMPLETE_DELAY := 1.8  # "RUN COMPLETE" banner time before the fade
 const RESPAWN_DELAY := 1.4   # seconds lying down before getting back up (lives left)
 const INVULN_TIME := 2.5     # blinking invulnerability after a respawn
 const ARMOR_BREAK_GRACE := 1.5  # ...and after the Diver Armor breaks
-const SHAKE_TIME := 0.6      # screen shake after an earthquake (real seconds)
-const SHAKE_PX := 7.0
+const SHAKE_TIME := 1.0      # screen shake after an earthquake (real seconds)
+const SHAKE_PX := 10.0       # how far the screen is thrown (each way) at full strength
+const SHAKE_FADE := 0.3      # it only dies down over the last 30% of the shake
 const HURT_GRACE := 1.0      # ...and after a hit the squirrel survives (health points left)
 const FLASH_TIME := 0.22     # the white flash at the start of an explosion
 const FLASH_STRENGTH := 0.65
@@ -965,7 +966,7 @@ func _update_shake(real_delta: float) -> void:
     shake = maxf(0.0, shake - real_delta)
     var off := Vector2.ZERO
     if shake > 0.0:
-        off = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * SHAKE_PX * (shake / SHAKE_TIME)
+        off = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * SHAKE_PX * minf(1.0, shake / (SHAKE_TIME * SHAKE_FADE))
     background.position = off
     for layer_name: String in LAYERS:
         layers[layer_name].position = off
