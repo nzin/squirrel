@@ -45,7 +45,7 @@ const FIST_PAD := 10.0       # extra height above/below the squirrel that still 
 const FIST_END_X := Cfg.SCREEN_W - 50.0  # the far end of the dash (screen's right side)
 const BOX_COINS := 2
 const RAINBOW_COINS := 5
-const TREE_COINS := 2        # coins for smashing a tree with the fist
+const TREE_COINS := 2        # coins for smashing a tree with the fist (or burning it with a chestnut)
 
 # spawn gaps in scroll-offset units (base .. base + extra)
 const BOX_SPAWN_DISTANCE := 1200
@@ -1386,6 +1386,8 @@ func _update_shots() -> void:
             audio.sfx("land", 0.1, -3.0)  # the chestnut hits the ground
         if sh.active and not sh.exploding:
             _shot_hits_enemies(sh)
+        if sh.active and not sh.exploding and sh.kind == "chestnut":
+            _chestnut_hits_trees(sh)
         if sh.active and not sh.exploding:
             _shot_hits_enemy_shots(sh)
         if sh.exploding and not sh.exploded:
@@ -1462,6 +1464,15 @@ func _fire_enemy_shot(e: Enemy, kind: String) -> void:
             audio.sfx("throw_pinecone")
 
 
+## A flying chestnut that touches a tree blows up on it (and the blast burns it, see _blast).
+func _chestnut_hits_trees(sh: Shot) -> void:
+    var sr := sh.rect()
+    for t: TreeProp in trees:
+        if t.active and t.rect().intersects(sr):
+            sh.detonate()
+            return
+
+
 func _blast(sh: Shot) -> void:
     audio.sfx("boom")
     flash = 1.0  # every explosion starts with a white flash of the whole screen
@@ -1469,6 +1480,12 @@ func _blast(sh: Shot) -> void:
     for e: Enemy in enemies:
         if e.hittable() and e.rect().get_center().distance_to(c) <= sh.blast_radius + minf(e.w, e.h) / 2.0:
             _damage_enemy(e, sh.damage)
+    if sh.kind == "chestnut":  # the exploding chestnut also burns every tree close by
+        for t: TreeProp in trees:
+            if t.active and t.rect().get_center().distance_to(c) <= sh.blast_radius + minf(t.w, t.h) / 2.0:
+                t.active = false
+                loadout.add_coins(TREE_COINS)
+                _spawn_fx(t.rect().get_center())
 
 
 ## Apply a hit; a defeated enemy pays score and coins.

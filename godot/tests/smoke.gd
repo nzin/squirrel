@@ -367,6 +367,45 @@ func _initialize() -> void:
     game._shot_hits_enemies(b2)
     check(beav.defeated, "...and again on the way back")
 
+    # the exploding chestnut burns trees: close ones go, far ones stay, and a pinecone leaves them alone
+    game.new_game()
+    _quiet(game)
+    var tr_near := TreeProp.new()
+    tr_near.place(400.0, 425.0)
+    var tr_far := TreeProp.new()
+    tr_far.place(700.0, 425.0)
+    for tr in [tr_near, tr_far]:
+        game.layers["trees"].add_child(tr)
+        game.trees.append(tr)
+    var coins_before_burn: int = game.loadout.coins
+    var burn_nut := Shot.create("chestnut", 410.0, 430.0)
+    game._add_shot(burn_nut)
+    burn_nut.detonate()
+    game._update_shots()
+    check(not tr_near.active and tr_far.active and game.loadout.coins == coins_before_burn + Game.TREE_COINS, "an exploding chestnut burns the trees close by (and pays %d), not the far ones" % Game.TREE_COINS)
+    var tr_pine := TreeProp.new()
+    tr_pine.place(400.0, 425.0)
+    game.layers["trees"].add_child(tr_pine)
+    game.trees.append(tr_pine)
+    var pine_bomb := Shot.create("pinecone", 410.0, 430.0)
+    game._add_shot(pine_bomb)
+    pine_bomb.detonate()
+    game._update_shots()
+    check(tr_pine.active, "...but a pinecone blast leaves trees alone")
+    # a chestnut that reaches a tree blows up on it
+    game.new_game()
+    _quiet(game)
+    var tr_hit := TreeProp.new()
+    tr_hit.place(300.0, 425.0)
+    game.layers["trees"].add_child(tr_hit)
+    game.trees.append(tr_hit)
+    var rolling_nut := Shot.create("chestnut", game.squirrel.x + game.squirrel.w, game.squirrel.y + 20.0)
+    game._add_shot(rolling_nut)
+    var nut_ticks := 0
+    while tr_hit.active and nut_ticks < 200:
+        game._update_shots()
+        nut_ticks += 1
+    check(not tr_hit.active and nut_ticks < 200, "a chestnut that reaches a tree blows up on it and burns it (tick %d)" % nut_ticks)
     # pinecone bomb: area damage, spares far-away enemies
     game.new_game()
     _quiet(game)
@@ -512,9 +551,9 @@ func _initialize() -> void:
     check(Shop.activate(pr, "acorn") == "Bought Acorn x10!" and pr.equipped == "acorn" and pr.coins == 20 and pr.acorns_for_next_run() == 13, "the Acorn row sells 10 acorns for 5 coins (and equips the acorn)")
     pr.coins = 25
     pr.carried_acorns = 3
-    check(Shop.activate(pr, Shop.HEALTH_ROW) == "Health up!" and pr.coins == 15 and pr.health_level == 1, "buy More health")
+    check(Shop.activate(pr, Shop.HEALTH_ROW) == "Health up!" and pr.coins == 5 and pr.health_level == 1, "buy More health")
     game.start_run()
-    check(game.acorns == 3 and game.loadout.coins == 15 and game.health == 2, "next run keeps purchases; every life now starts with 2 health points")
+    check(game.acorns == 3 and game.loadout.coins == 5 and game.health == 2, "next run keeps purchases; every life now starts with 2 health points")
     game.cycle_weapon()
     check(game.weapon == "spread", "Q cycles through owned weapons")
     game.cycle_weapon()
@@ -1094,12 +1133,13 @@ func _initialize() -> void:
     check(game.health == 1 and hl.max_health() == 1 and Weapons.START_HEALTH == 1, "each life starts with 1 health point")
     check(not Weapons.DEFS.has("pouch") and Shop.rows(hl, 2, false).filter(func(r: Dictionary) -> bool: return r["id"] == Shop.HEALTH_ROW).size() == 1, "the shop sells More health (no pouch any more)")
     hl.coins = 5
-    check(hl.health_upgrade_price() == 10 and not hl.buy_health() and hl.max_health() == 1, "More health: too expensive, nothing changes")
+    check(hl.health_upgrade_price() == 20 and not hl.buy_health() and hl.max_health() == 1, "More health: too expensive, nothing changes")
     hl.coins = 1000
     var health_spent := 0
     for price in Weapons.HEALTH_UPGRADE_PRICES:
         check(hl.health_upgrade_price() == price and hl.buy_health(), "level costs %d" % price)
         health_spent += price
+    check(Weapons.HEALTH_UPGRADE_PRICES == [20, 50, 90, 140, 200], "More health costs 20, 50, 90, 140 and 200 coins")
     check(hl.max_health() == 6 and hl.health_upgrade_price() == -1 and not hl.buy_health() and hl.coins == 1000 - health_spent, "5 levels: up to 6 health points, then MAX")
     check(Shop.activate(hl, Shop.HEALTH_ROW).contains("maximum"), "...with a message")
     # at 1 health point a hit is lethal, as it always was
@@ -1577,7 +1617,7 @@ func _initialize() -> void:
 
     game.new_game()
     game.loadout.coins = 100
-    check(Shop.activate(game.loadout, Shop.LIFE_ROW) == "Extra life!" and game.loadout.lives == 4 and game.loadout.coins == 100 - Weapons.LIFE_PRICE, "the shop sells extra lives")
+    check(Shop.activate(game.loadout, Shop.LIFE_ROW) == "Extra life!" and game.loadout.lives == 4 and game.loadout.coins == 100 - Weapons.LIFE_PRICE and Weapons.LIFE_PRICE == 90, "the shop sells extra lives, 90 coins each")
     game.loadout.lives = 6
     check(Shop.activate(game.loadout, Shop.LIFE_ROW).contains("maximum") and game.loadout.lives == 6, "...up to a maximum of 6")
     game.new_game()

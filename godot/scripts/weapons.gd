@@ -41,8 +41,8 @@ const ARMOR_HP := 30
 ## Lives: you start a game with 3 and can hold at most 6.
 const START_LIVES := 3
 const MAX_LIVES := 6
-const LIFE_PRICE := 60
+const LIFE_PRICE := 90
 ## Health points of every life at the start of a game; each "More health" level adds one.
 const START_HEALTH := 1
 ## Price of each "More health" level; its length is the maximum level.
-const HEALTH_UPGRADE_PRICES: Array[int] = [10, 25, 45, 70, 100]
+const HEALTH_UPGRADE_PRICES: Array[int] = [20, 50, 90, 140, 200]
