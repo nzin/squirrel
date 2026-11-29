@@ -95,7 +95,7 @@ const FR := {
     "Bounces, then explodes: 2 damage to every opponent close by.": "Rebondit puis explose : 2 dégâts à tous les ennemis proches.",
     "Sold in packs of %d; press D to throw one (no acorn needed).": "Vendue par lot de %d ; touche D pour en lancer une (sans gland).",
     "(%d left)": "(%d restantes)",
-    "Slow lob that explodes: area damage.": "Lob lent qui explose : dégâts de zone.",
+    "Bounces until it reaches an opponent, then explodes: 5 damage around.": "Rebondit jusqu'à atteindre un ennemi, puis explose : 5 dégâts autour.",
     "Straight shot from the diver's gun.": "Tir droit du fusil du scaphandrier.",
     "Next run only: 30 health points (1 per hit), but you cannot jump. You throw harpoons (1 acorn each).": "Prochaine partie seulement : 30 points de vie (1 par coup), mais impossible de sauter. Tu lances des harpons (1 gland chacun).",
     "ARMOR BROKEN!": "ARMURE BRISÉE !",

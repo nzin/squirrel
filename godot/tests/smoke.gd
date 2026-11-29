@@ -381,6 +381,24 @@ func _initialize() -> void:
     bomb.detonate()
     game._update_shots()
     check(near1.defeated and near2.defeated and not far1.defeated, "pinecone blast hits nearby enemies only")
+    # a pinecone thrown at ground opponents explodes only on reaching one, and deals 5 to each one close by
+    game.new_game()
+    _quiet(game)
+    var pn1 := Enemy.create("beaver", 480.0, 460.0)
+    var pn2 := Enemy.create("beaver", 540.0, 460.0)
+    var pn_far := Enemy.create("beaver", 700.0, 460.0)
+    for en in [pn1, pn2, pn_far]:
+        en.hp = 8
+        en.max_hp = 8
+        game.layers["ground"].add_child(en)
+        game.enemies.append(en)
+    var rolling := Shot.create("pinecone", game.squirrel.x + game.squirrel.w, game.squirrel.y + 20.0)
+    game._add_shot(rolling)
+    var rolled := 0
+    while rolled < 300 and not rolling.exploding:
+        game._update_shots()
+        rolled += 1
+    check(rolling.exploding and rolled > 20 and pn1.hp == 3 and pn2.hp == 3 and pn_far.hp == 8, "the pinecone bounces until it reaches an opponent, then deals 5 to those close by (hp %d, %d, far %d)" % [pn1.hp, pn2.hp, pn_far.hp])
 
     # a piercing shot (the boomerang's trait) hits everything in line and survives
     game.new_game()
@@ -430,13 +448,17 @@ func _initialize() -> void:
     check(boom_nut.blast_ticks == want_ticks, "...and lasts as long as its animation needs (%.0f ticks)" % want_ticks)
     check(Shot.mushroom_art().size() == 0 or Shot.mushroom_art().size() == 10, "the mushroom-cloud animation has all 10 frames or none (%d)" % Shot.mushroom_art().size())
     check(Shot.ground_art().size() == 0 or Shot.ground_art().size() == 9, "the ground-burst animation has all 9 frames or none (%d)" % Shot.ground_art().size())
-    var landing := Shot.create("pinecone", 300.0, 480.0)  # falls to the ground and explodes there
-    var land_ticks := 0
-    while not landing.exploding and land_ticks < 300:
+    var landing := Shot.create("pinecone", 300.0, 480.0)  # falls to the ground... and bounces on, never exploding there
+    var bounces_seen := 0
+    for i in 400:
         landing.update(game.squirrel, [])
-        land_ticks += 1
-    var want_ground := "ground" if Shot.ground_art().size() == 9 else ("mushroom" if Shot.mushroom_art().size() == 10 else "ring")
-    check(landing.exploding and landing.burst == want_ground, "a pinecone that lands plays the ground burst (%s)" % landing.burst)
+        if landing.bounced:
+            bounces_seen += 1
+            landing.bounced = false
+        if not landing.active:
+            break
+    check(bounces_seen >= 3 and not landing.exploding, "a pinecone bounces along the ground, never exploding there (%d bounces)" % bounces_seen)
+    check(Shot.create("pinecone", 0.0, 0.0).damage == 5, "the pinecone explosion deals 5 damage")
     var airburst := Shot.create("pinecone", 300.0, 300.0)
     airburst.detonate()
     check(airburst.burst == ("mushroom" if Shot.mushroom_art().size() == 10 else "ring"), "one that hits something in the air plays the mushroom cloud (%s)" % airburst.burst)

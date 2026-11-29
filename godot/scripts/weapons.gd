@@ -19,7 +19,7 @@ const DEFS := {
     "chestnut": {"name": "Exploding Chestnut", "price": 35, "ammo": 1, "stock": 10,
         "desc": "Bounces, then explodes: 2 damage to every opponent close by."},
     "pinecone": {"name": "Pinecone Bomb", "price": 50, "ammo": 2,
-        "desc": "Slow lob that explodes: area damage."},
+        "desc": "Bounces until it reaches an opponent, then explodes: 5 damage around."},
     "homing": {"name": "Homing Acorn", "price": 80, "ammo": 2,
         "desc": "Steers toward the nearest enemy."},
     # not in ORDER (not sold, not selectable): what the Diver Armor throws during its run

@@ -6,7 +6,8 @@ extends Entity
 ##   acorn      straight, consumed on hit (also used by the triple-acorn fan)
 ##   boomerang  flies out, returns; pierces, each enemy hit once per leg
 ##   chestnut   arcs, bounces along the ground, explodes on contact or its 3rd bounce
-##   pinecone   slow lob; detonates on contact/ground, area damage
+##   pinecone   slow lob that keeps bouncing along the ground until it reaches an opponent, then
+##              detonates: 5 damage to every opponent close by
 ##   harpoon    thrown by the Diver Armor: flies like a plain acorn
 ##   homing     steers toward the nearest enemy ahead
 
@@ -21,6 +22,7 @@ static var _harpoon_art: Texture2D = null
 static var _harpoon_checked := false
 const BLAST_TICKS := 14
 const CHESTNUT_BOUNCES := 3       # it explodes on the third bounce
+const PINECONE_BOUNCE_VY := -4.0  # the pinecone bounces as low as its first lob (32 px): it never skips over a ground opponent
 const CHESTNUT_BLAST_TICKS := 22  # a longer explosion: it plays a 9-frame animation
 ## Optional licensed explosion frames, kept out of the public repo (godot/private/,
 ## see CREDITS.md). Without them the chestnut explodes with the plain orange burst.
@@ -106,7 +108,7 @@ func setup(shot_kind: String, px: float, py: float, dy: float) -> void:
             vx = 6.0
             vy = -4.0
             gravity = 0.25
-            damage = 2
+            damage = 5           # the explosion deals 5 damage to every opponent close by
             blast_radius = 100.0
         "harpoon":
             w = 42.0
@@ -250,7 +252,8 @@ func update(sq: Squirrel, enemies: Array) -> void:
     if gravity > 0.0 and y + h >= Cfg.SOIL_Y:
         y = Cfg.SOIL_Y - h
         if kind == "pinecone":
-            detonate(true)
+            bounced = true  # never explodes on the ground: it bounces on until it reaches an opponent
+            vy = PINECONE_BOUNCE_VY
         else:
             bounce_count += 1
             bounced = true
