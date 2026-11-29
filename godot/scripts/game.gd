@@ -63,9 +63,12 @@ const SNAKE_FROM_RUN := 11   # night runs 11-12 (needs its local-only art)
 const SNAKE_TO_RUN := 12
 const SNAKE_SPAWN_DISTANCE := 2200
 
-## Which opponents appear in which run. The bird is in every run and the pterodactyl in every run
-## from PTERO_FROM_RUN on; the others follow this table (index = run - 1; run 10 starts over at the
-## first line, tougher through the armor and speed scaling). The owl, the bee swarm and the raccoon
+## The content (casts, night mode) goes in cycles of CYCLE_RUNS runs: run 13 is like run 1, run 24
+## like run 12 (night, cyclops). The difficulty keeps rising with the real run number (armor, speed).
+const CYCLE_RUNS := 12
+
+## Which opponents appear in which run of the cycle. The bird is in every run and the pterodactyl in
+## every run from PTERO_FROM_RUN on; the others follow this table (index = cycle run - 1). The owl, the bee swarm and the raccoon
 ## are licensed local-only art: without it (Enemy.is_available) the public opponents of
 ## RUN_KIND_FALLBACK stand in (never twice in one run).
 ## Night mode: runs NIGHT_FROM_RUN to NIGHT_TO_RUN are played at night - everything darker (the sky
@@ -268,14 +271,15 @@ func new_game() -> void:
 static func kinds_for_run(run_number: int, available := Callable()) -> Array[String]:
     if not available.is_valid():
         available = Enemy.is_available
+    var cycle := Game.cycle_run(run_number)
     var out: Array[String] = ["bird"]
-    if run_number >= PTERO_FROM_RUN:
+    if cycle >= PTERO_FROM_RUN:
         out.append("ptero")
     if Game.is_night(run_number) and available.call("phoenix"):
         out.append("phoenix")  # (no art: no phoenix, nothing stands in for it)
-    if run_number >= SNAKE_FROM_RUN and run_number <= SNAKE_TO_RUN and available.call("snake"):
+    if cycle >= SNAKE_FROM_RUN and cycle <= SNAKE_TO_RUN and available.call("snake"):
         out.append("snake")
-    var table: Array = NIGHT_KINDS[run_number] if NIGHT_KINDS.has(run_number) else RUN_KINDS[(run_number - 1) % RUN_KINDS.size()]
+    var table: Array = NIGHT_KINDS[cycle] if NIGHT_KINDS.has(cycle) else RUN_KINDS[(cycle - 1) % RUN_KINDS.size()]
     for k: String in table:
         var kind: String = k if available.call(k) else RUN_KIND_FALLBACK.get(k, k)
         if not out.has(kind):
@@ -283,8 +287,14 @@ static func kinds_for_run(run_number: int, available := Callable()) -> Array[Str
     return out
 
 
+## Where run `run_number` falls in the cycle of CYCLE_RUNS runs (1 to CYCLE_RUNS).
+static func cycle_run(run_number: int) -> int:
+    return (run_number - 1) % CYCLE_RUNS + 1
+
+
 static func is_night(run_number: int) -> bool:
-    return run_number >= NIGHT_FROM_RUN and run_number <= NIGHT_TO_RUN
+    var cycle := Game.cycle_run(run_number)
+    return cycle >= NIGHT_FROM_RUN and cycle <= NIGHT_TO_RUN
 
 
 static func is_boss_run(run_number: int) -> bool:
