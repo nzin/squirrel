@@ -6,16 +6,28 @@ extends Entity
 ##   gas   skunk: a slow stink cloud rolling along the ground - jump over it
 ##   fire  ptero / boss: a fireball aimed at the squirrel
 ##   nut   raccoon: thrown in a horizontal straight line from its front paws (jump over it)
+##   fireball  phoenix: an aimed fireball (3 animated frames when its art is installed)
+##   quake  cyclops boss: a low wave of rocks and dust rolling along the ground (jump over it)
 ##   virus boss: lobbed in a high arc that comes down on the squirrel (jump, or shoot it down)
 
 const VIRUS_FLIGHT := 75.0  # physics ticks a lobbed virus stays in the air
 ## Optional licensed picture of the virus (cut from the boss art), local-only: drawn as a spiky ball otherwise.
 const VIRUS_ART := "res://private/virus_bomb.png"
+## Optional licensed fireball frames (the phoenix's), local-only: drawn like a "fire" otherwise.
+const FIREBALL_ART := ["res://private/fireball_1.png", "res://private/fireball_2.png", "res://private/fireball_3.png"]
+static var _fireball_art: Array[Texture2D] = []
+static var _fireball_checked := false
+## The phoenix fireball's light halo: a soft orange glow added to whatever is behind it.
+const HALO_SIZE := 150.0
+static var _halo_tex: GradientTexture2D = null
+var _halo: Sprite2D
 static var _virus_art: Texture2D = null
 static var _virus_checked := false
 const SPECS := {
     "gas":  {"w": 36.0, "h": 28.0, "speed": 4.2, "gravity": 0.0},
     "fire": {"w": 26.0, "h": 26.0, "speed": 6.0, "gravity": 0.0},
+    "fireball": {"w": 38.0, "h": 38.0, "speed": 5.5, "gravity": 0.0},
+    "quake": {"w": 64.0, "h": 36.0, "speed": 6.5, "gravity": 0.0},  # the earthquake's ground wave
     "nut":  {"w": 18.0, "h": 20.0, "speed": 7.0, "gravity": 0.0},  # thrown in a straight horizontal line
     "virus": {"w": 40.0, "h": 40.0, "speed": 0.0, "gravity": 0.35},  # aimed lob: see setup()
 }
@@ -42,7 +54,7 @@ func setup(shot_kind: String, px: float, py: float, aim: Vector2) -> void:
     h = spec["h"]
     gravity = spec["gravity"]
     var speed: float = spec["speed"]
-    if kind == "fire":
+    if kind == "fire" or kind == "fireball":
         vx = aim.x * speed
         vy = aim.y * speed
     elif kind == "virus":  # a lob that reaches `aim` (the squirrel's feet) after VIRUS_FLIGHT ticks
@@ -54,6 +66,58 @@ func setup(shot_kind: String, px: float, py: float, aim: Vector2) -> void:
     else:
         vx = -speed
     place(px - w / 2.0, py - h / 2.0)
+
+
+static func _halo_texture() -> GradientTexture2D:
+    if _halo_tex == null:
+        var g := Gradient.new()
+        g.colors = PackedColorArray([Color(1.0, 0.75, 0.3, 0.85), Color(1.0, 0.5, 0.15, 0.4), Color(1.0, 0.35, 0.05, 0.0)])
+        g.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+        var t := GradientTexture2D.new()
+        t.gradient = g
+        t.fill = GradientTexture2D.FILL_RADIAL
+        t.fill_from = Vector2(0.5, 0.5)
+        t.fill_to = Vector2(1.0, 0.5)
+        t.width = 128
+        t.height = 128
+        _halo_tex = t
+    return _halo_tex
+
+
+func _ready() -> void:
+    if kind == "fireball":  # a light halo around the fireball (drawn behind it: the sprite is the first child)
+        _halo = Sprite2D.new()
+        _halo.texture = EnemyShot._halo_texture()
+        var mat := CanvasItemMaterial.new()
+        mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+        _halo.material = mat
+        _halo.position = Vector2(w / 2.0, h / 2.0)
+        _halo.show_behind_parent = true
+        add_child(_halo)
+        _pulse_halo()
+
+
+## The halo breathes with the flame.
+func _pulse_halo() -> void:
+    if _halo == null:
+        return
+    var s := HALO_SIZE / 128.0 * (1.0 + 0.1 * sin(age * 21.0))
+    _halo.scale = Vector2(s, s)
+    _halo.modulate.a = 0.85 + 0.15 * sin(age * 13.0 + 1.0)
+
+
+## The optional fireball frames, or [] when the local art is absent.
+static func fireball_art() -> Array[Texture2D]:
+    if not _fireball_checked:
+        _fireball_checked = true
+        var frames: Array[Texture2D] = []
+        for f: String in FIREBALL_ART:
+            if not ResourceLoader.exists(f):
+                frames.clear()
+                break
+            frames.append(load(f))
+        _fireball_art = frames
+    return _fireball_art
 
 
 ## The optional virus picture, or null when the local art is absent.
@@ -75,6 +139,7 @@ func update(delta: float) -> void:
         active = false
     elif (kind == "nut" or kind == "virus") and y + h >= Cfg.SOIL_Y:
         active = false  # splat
+    _pulse_halo()
     sync()
     queue_redraw()
 
@@ -104,6 +169,24 @@ func _draw() -> void:
                     draw_line(c + Vector2(cos(a), sin(a)) * w * 0.3, c + Vector2(cos(a), sin(a)) * w * 0.5, Color8(110, 40, 150), 3.0)
                 draw_circle(c, w * 0.34, Color8(170, 70, 210))
                 draw_circle(c, w * 0.14, Color8(235, 190, 250))
+        "quake":  # a mound of earth with flying rocks, heaving as it rolls
+            var heave := 0.5 + 0.5 * sin(age * 18.0)
+            draw_colored_polygon(PackedVector2Array([Vector2(0, h), Vector2(w * 0.18, h * (0.45 - 0.1 * heave)), Vector2(w * 0.5, h * (0.05 + 0.1 * heave)),
+                Vector2(w * 0.82, h * (0.45 - 0.1 * heave)), Vector2(w, h)]), Color8(120, 82, 48))
+            draw_polyline(PackedVector2Array([Vector2(0, h), Vector2(w * 0.18, h * (0.45 - 0.1 * heave)), Vector2(w * 0.5, h * (0.05 + 0.1 * heave)),
+                Vector2(w * 0.82, h * (0.45 - 0.1 * heave)), Vector2(w, h)]), Color8(60, 38, 20), 2.5)
+            for k in 3:
+                var a := age * 7.0 + k * 2.1
+                draw_circle(Vector2(w * (0.25 + 0.25 * k), h * 0.25 - 6.0 * absf(sin(a))), 4.0 + k, Color8(150, 125, 95))
+            draw_circle(Vector2(w * 0.5, h * 0.9), w * 0.28, Color(0.62, 0.5, 0.36, 0.35))  # dust
+        "fireball":
+            var balls := EnemyShot.fireball_art()
+            if not balls.is_empty():
+                draw_texture_rect(balls[int(age * 12.0) % balls.size()], Rect2(0, 0, w, h), false)
+            else:
+                var flickb := 0.5 + 0.5 * sin(age * 25.0)
+                draw_circle(c, w / 2.0 + flickb * 2.0, Color(1.0, 0.45, 0.1, 0.85))
+                draw_circle(c, w / 3.0, Color(1.0, 0.85, 0.3))
         "fire":
             var flick := 0.5 + 0.5 * sin(age * 25.0)
             draw_circle(c, w / 2.0 + flick * 2.0, Color(1.0, 0.45, 0.1, 0.85))

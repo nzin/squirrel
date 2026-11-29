@@ -15,7 +15,9 @@ extends Entity
 ##    hop     leaps in short jumps (croco)
 ##    burrow  mole: tunnels toward the squirrel and surfaces just ahead of it
 ##    throw   raccoon: walks, stands up, throws a nut at you, eats, walks on
-## Kinds marked "private_only" (bee, owl, raccoon) use licensed local-only art: see is_available().
+##    phoenix night runs: burning ashes scroll in, the phoenix is born from the fire, flies, hovers
+##            throwing fireballs, then leaves
+## Kinds marked "private_only" (bee, owl, raccoon, phoenix, snake) use licensed local-only art: see is_available().
 ## (owl and bee use `wave` with their own "wave_amp" / "wave_freq": a slow wide
 ## swoop and a fast jittery zigzag)
 ## Extra hp from armor in later runs; `enraged` below
@@ -80,6 +82,38 @@ const KINDS := {
             "anim_frames": 4,  # frames 1-4 are the walk cycle; 5 holds the pot, 6 raises it, 8 sits up, 9 eats
         },
     },
+    # The snake (licensed art, local-only; night runs 11-12 only): slithers along the ground, fast.
+    # Only its head and neck (the left 40% of the picture) are solid: the long body is low and harmless.
+    # Without its art files it simply does not spawn.
+    "snake": {
+        "hit": Rect2(0.0, 0.0, 0.4, 1.0), "coins": 6,
+        "w": 120.0, "h": 53.0, "air": false, "hp": 2,
+        "frames": [], "private_only": true,
+        "interval": 0.14, "random_frames": false, "forward": -1.2, "fall_vx": -2.5,
+        "private": {
+            "frames": ["res://private/snake_1.png", "res://private/snake_2.png", "res://private/snake_3.png", "res://private/snake_4.png"],
+        },
+    },
+    # The phoenix (licensed art, local-only; night runs 10-12 only, one at a time): burning ashes
+    # scroll in along the ground, a phoenix is born from the fire, flies up and hovers throwing
+    # fireballs, then flies off. Frames 1-4: the ashes, 5-9: the birth, 10-17: the flight.
+    # Without its art files it simply does not spawn.
+    "phoenix": {
+        "hit": Rect2(0.28, 0.12, 0.45, 0.51), "coins": 15,
+        "w": 120.0, "h": 178.0, "air": false, "hp": 4,
+        "frames": [], "private_only": true,
+        "interval": 0.14, "random_frames": false, "forward": 0.0, "fall_vx": -2.5,
+        "ai": "phoenix", "shoot": "fireball", "shoot_from": 10, "shoot_gap": Vector2(1.5, 2.2),
+        "private": {
+            "frames": ["res://private/phoenix_1.png", "res://private/phoenix_2.png", "res://private/phoenix_3.png",
+                "res://private/phoenix_4.png", "res://private/phoenix_5.png", "res://private/phoenix_6.png",
+                "res://private/phoenix_7.png", "res://private/phoenix_8.png", "res://private/phoenix_9.png",
+                "res://private/phoenix_10.png", "res://private/phoenix_11.png", "res://private/phoenix_12.png",
+                "res://private/phoenix_13.png", "res://private/phoenix_14.png", "res://private/phoenix_15.png",
+                "res://private/phoenix_16.png", "res://private/phoenix_17.png"],
+            "anim_frames": 4,  # the ashes loop frames 1-4; the other frames are driven by the states
+        },
+    },
     # The owl (licensed art, local-only) swoops in slow wide waves, blinking now and then; it
     # does not spawn without its art files.
     "owl": {
@@ -131,6 +165,30 @@ const KINDS := {
     # The third boss is a pink monster that lobs viruses (a tail swing throws them). Its art is
     # licensed and local-only too (godot/private/virus_1..9.png, see CREDITS.md); without it a giant
     # skunk takes its place, still lobbing viruses (it just has no throwing poses).
+    # The fourth boss (end of night run 12) is a club-swinging cyclops: it walks in, brings an
+    # earthquake down (a ground wave to jump, with the screen shaking), then raises its club and
+    # charges. Its art is licensed and local-only (godot/private/cyclop_1..20.png, see CREDITS.md);
+    # without it a giant beaver takes its place (earthquakes and all, just without the poses).
+    "boss_cyclop": {
+        "hit": Rect2(0.04, 0.53, 0.84, 0.47), "coins": 100, "boss": true, "quakes": true,
+        "w": 230.0, "h": 102.0, "air": false, "hp": 24,
+        "frames": ["beaver1.png", "beaver2.png", "beaver3.png"],
+        "interval": 0.2, "random_frames": false, "forward": 0.0, "fall_vx": -1.0,
+        "private": {
+            # frames 1-4: walk; 5-14: the club attack (5-9 wind-up, 10-11 lunge, 12-14 recovery);
+            # 15-20: the earthquake (club planted, jump, stomp, land and roar)
+            "frames": ["res://private/cyclop_1.png", "res://private/cyclop_2.png", "res://private/cyclop_3.png",
+                "res://private/cyclop_4.png", "res://private/cyclop_5.png", "res://private/cyclop_6.png",
+                "res://private/cyclop_7.png", "res://private/cyclop_8.png", "res://private/cyclop_9.png",
+                "res://private/cyclop_10.png", "res://private/cyclop_11.png", "res://private/cyclop_12.png",
+                "res://private/cyclop_13.png", "res://private/cyclop_14.png", "res://private/cyclop_15.png",
+                "res://private/cyclop_16.png", "res://private/cyclop_17.png", "res://private/cyclop_18.png",
+                "res://private/cyclop_19.png", "res://private/cyclop_20.png"],
+            "anim_frames": 4, "interval": 0.16,
+            # the art's canvas is 675x537; 200 px tall keeps the body about 120 px tall (jumpable)
+            "w": 251.0, "h": 200.0, "hit": Rect2(0.26, 0.35, 0.51, 0.60),
+        },
+    },
     "boss_virus": {
         "hit": Rect2(0.04, 0.53, 0.84, 0.47), "coins": 80, "boss": true, "lobs_virus": true,
         "w": 210.0, "h": 166.0, "air": false, "hp": 18,
@@ -151,8 +209,8 @@ const KINDS := {
 
 const DEFEAT_HOP_HEIGHT := 20.0
 
-# One boss every 3rd run, cycling through BOSSES.
-const BOSSES: Array[String] = ["boss_beaver", "boss_boar", "boss_virus"]
+# One boss every 3rd run, cycling through BOSSES (runs 3, 6, 9, 12; run 15 starts over, tougher).
+const BOSSES: Array[String] = ["boss_beaver", "boss_boar", "boss_virus", "boss_cyclop"]
 const BOSS_STOP_MARGIN := 40.0
 const BOSS_IDLE_TIME := 2.0
 const BOSS_WARN_TIME := 0.8
@@ -160,6 +218,15 @@ const BOSS_WARN_TIME := 0.8
 ## holds the virus during frame 7 and lets go at its end: that is when the virus leaves.
 const VIRUS_THROW_ENDS := [0.3, 0.55, 0.8, 1.0, 1.3]
 const VIRUS_FIRST_FRAME := 4
+## The cyclops (art frame indexes, 0-based): club wind-up, lunge, recovery; earthquake poses.
+const CYCLOP_WIND := [4, 5, 6, 7, 8]
+const CYCLOP_LUNGE := [9, 10]
+const CYCLOP_RECOVER := [11, 12, 13]
+## Seconds into an earthquake when each of its 6 poses ends; it lands (the wave leaves) at the end of pose 4.
+const CYCLOP_QUAKE_ENDS := [0.45, 0.75, 1.0, 1.25, 1.55, 2.0]
+const CYCLOP_QUAKE_FIRST := 14
+const CYCLOP_QUAKE_LAND := 1.25
+const CYCLOP_QUAKE_GAP := 1.8       # seconds between two earthquakes while it stands (x0.7 enraged)
 const VIRUS_RELEASE_AT := 0.8
 const VIRUS_THROW_GAP := 1.7    # seconds between two throws while it stands (x0.7 when enraged)
 const BOSS_CHARGE_SPEED := 7.0
@@ -178,6 +245,17 @@ const THROW_STAND := 0.4       # sits up (blinks yellow), then raises the nut...
 const THROW_WIND := 0.25
 const THROW_RELEASE := 0.3     # ...and throws it
 const THROW_REST := 0.7        # eats while the next nut is prepared
+const PHOENIX_BIRTH_FIRST := 4      # frame index where the birth starts (5 frames), then the flight (8)
+const PHOENIX_BIRTH_FRAMES := 5
+const PHOENIX_FLY_FIRST := 9
+const PHOENIX_FLY_FRAMES := 8
+const PHOENIX_BIRTH_TIME := 0.07    # seconds per birth frame (5 frames: about 0.35 s)
+const PHOENIX_BIRTH_HOLD := 0.1     # ...then this long on the last frame before it flies
+const PHOENIX_FLAP_TIME := 0.09     # seconds per flight frame
+const PHOENIX_HATCH_X := 80.0       # it is born once this far inside the right edge
+const PHOENIX_HOVER_Y := 216.0      # top of the sprite while hovering: its body is then at about y=300 (reachable from a jump or a cloud)
+const PHOENIX_SWAY := 70.0          # how far it bobs up and down
+const PHOENIX_STAY := 8.0           # seconds it hovers (throwing fireballs) before flying off
 const FRAME_HOLD := 4
 const FRAME_RAISE := 5
 const FRAME_SIT := 7
@@ -229,8 +307,11 @@ var can_shoot := false
 var shoot_kind := ""
 var shoot_cd := 0.0
 var shoot_telegraph := 0.0
+var shoot_aim := Vector2.ZERO  # where the squirrel was when the throw started (what an aimed shot flies at)
 var pending_shot := ""     # kind of projectile Game should create this tick
 var virus_t := -1.0        # the virus boss's throw in progress: seconds into it (-1 = not throwing)
+var quake_t := -1.0        # the cyclops's earthquake in progress: seconds into it (-1 = none)
+var _quake_landed := false
 var _virus_released := false
 var pending_sound := ""    # sound cue for Game to play ("warn", "stomp", "dive"...)
 var _blink := Color.WHITE  # WHITE = not blinking
@@ -290,6 +371,8 @@ func setup(enemy_kind: String, px: float, py: float) -> void:
         ai_timer = randf_range(0.6, 1.4)
     if ai == "throw":
         ai_timer = randf_range(0.5, 1.2)  # a short walk before the first throw
+    if ai == "phoenix":
+        ai_state = "ashes"
     _show_frame(0)
 
 
@@ -332,6 +415,8 @@ func set_ridden(on: bool) -> void:
 func hittable() -> bool:
     if not active or defeated:
         return false
+    if kind == "phoenix" and (ai_state == "ashes" or ai_state == "birth"):
+        return false  # still burning ashes (or being born): harmless, and acorns pass through
     return not (kind == "mole" and underground)
 
 
@@ -386,11 +471,13 @@ func update(scroll_speed: float, delta: float, target := Rect2()) -> void:
                 _update_hopper(scroll_speed, delta)
             "throw":
                 _update_thrower(scroll_speed, delta, target)
+            "phoenix":
+                _update_phoenix(scroll_speed, delta)
             _:
                 _update_walker(scroll_speed, delta)
                 if ai == "wave":
                     y = base_y + cfg.get("wave_amp", WAVE_AMP) * sin(life * cfg.get("wave_freq", WAVE_FREQ))
-        if not ridden:  # a bird doesn't bomb its own rider
+        if not ridden and (ai != "phoenix" or ai_state == "fly"):  # (a bird doesn't bomb its own rider)
             _update_shooting(delta, target)
     _apply_tint()
     if max_hp > 1 and hp < max_hp:
@@ -531,6 +618,52 @@ func _update_thrower(scroll_speed: float, delta: float, target: Rect2) -> void:
         active = false
 
 
+## The phoenix: burning ashes scroll along the ground; once on screen the phoenix is born from the
+## fire (5 frames), flies up to its hovering height (throwing fireballs from there, see
+## _update_shooting), and after PHOENIX_STAY seconds flies off to the left.
+func _update_phoenix(scroll_speed: float, delta: float) -> void:
+    prev_x = x
+    var ts := Cfg.time_scale
+    match ai_state:
+        "ashes":
+            x -= scroll_speed
+            _animate(delta)
+            if x <= Cfg.SCREEN_W - w - PHOENIX_HATCH_X:
+                ai_state = "birth"
+                ai_timer = 0.0
+                pending_sound = "warn"
+                _show_frame(PHOENIX_BIRTH_FIRST)
+        "birth":
+            x -= scroll_speed
+            ai_timer += delta
+            var born := mini(PHOENIX_BIRTH_FRAMES - 1, int(ai_timer / PHOENIX_BIRTH_TIME))
+            if frame_idx != PHOENIX_BIRTH_FIRST + born:
+                _show_frame(PHOENIX_BIRTH_FIRST + born)
+            if ai_timer >= PHOENIX_BIRTH_TIME * PHOENIX_BIRTH_FRAMES + PHOENIX_BIRTH_HOLD:
+                ai_state = "fly"
+                ai_timer = 0.0
+                air = true
+                base_y = y  # where it rises from
+                shoot_cd = 1.0
+        _:  # "fly" (hovering) and "leave"
+            ai_timer += delta
+            var flap := PHOENIX_FLY_FIRST + int(life / PHOENIX_FLAP_TIME) % PHOENIX_FLY_FRAMES
+            if frame_idx != flap:
+                _show_frame(flap)
+            var bob := PHOENIX_HOVER_Y + PHOENIX_SWAY * sin(ai_timer * 1.4)
+            if ai_state == "fly":
+                var spot := Cfg.SCREEN_W - w - 30.0  # it stays on screen while the world scrolls on
+                x += clampf((spot - x) * 0.03, -4.0, 4.0) * ts
+                y = lerpf(base_y, bob, smoothstep(0.0, 1.0, ai_timer / 1.2))
+                if ai_timer >= PHOENIX_STAY:
+                    ai_state = "leave"
+            else:
+                x -= scroll_speed + 5.0 * ts
+                y = bob
+                if x + w < 0.0:
+                    active = false
+
+
 func _update_hopper(scroll_speed: float, delta: float) -> void:
     prev_x = x
     var ts := Cfg.time_scale
@@ -558,40 +691,92 @@ func _update_hopper(scroll_speed: float, delta: float) -> void:
 func _update_boss(scroll_speed: float, delta: float) -> void:
     prev_x = x
     var ts := Cfg.time_scale
-    if virus_t < 0.0:  # (a throw plays its own poses)
+    var quakes: bool = cfg.get("quakes", false)
+    var posing := quakes and (quake_t >= 0.0 or boss_state == "warn" or boss_state == "charge"
+        or (boss_state == "enter" and boss_timer < 0.45 and x > Cfg.SCREEN_W - 40.0))  # (its own poses)
+    if virus_t < 0.0 and not posing:  # (a throw plays its own poses)
         _animate(delta)
     var lobs: bool = cfg.get("lobs_virus", false)
-    var idle_time := BOSS_IDLE_TIME * (0.5 if enraged else 1.0) * (1.7 if lobs else 1.0)
+    var idle_time := BOSS_IDLE_TIME * (0.5 if enraged else 1.0) * (1.7 if (lobs or quakes) else 1.0)
     match boss_state:
         "enter":
             x -= scroll_speed + 3.0 * ts
+            boss_timer += delta
+            if quakes and boss_timer < 0.45 and x > Cfg.SCREEN_W - 40.0:  # coming back in: swings the club back up
+                _show_club_frame(CYCLOP_RECOVER, boss_timer / 0.45)
             if x <= Cfg.SCREEN_W - w - BOSS_STOP_MARGIN:
                 boss_state = "idle"
                 boss_timer = 0.0
-                shoot_cd = 0.2 if lobs else 1.0
+                shoot_cd = 0.4 if quakes else (0.2 if lobs else 1.0)
         "idle":
             boss_timer += delta
             shoot_cd -= delta
-            if lobs:  # lobs viruses with its tail (a pose sequence), instead of spitting fire
+            if quakes:  # stomps the ground (a pose sequence): a wave to jump over, instead of spitting fire
+                _update_quake(delta)
+            elif lobs:  # lobs viruses with its tail (a pose sequence), instead of spitting fire
                 _update_virus_throw(delta)
             elif shoot_cd <= 0.0:  # spits a fireball at the squirrel
                 pending_shot = "fire"
                 shoot_cd = 1.2 if enraged else 2.0
-            if boss_timer >= idle_time and virus_t < 0.0:  # (never cut a throw short)
+            if boss_timer >= idle_time and virus_t < 0.0 and quake_t < 0.0:  # (never cut a throw short)
                 boss_state = "warn"
                 boss_timer = 0.0
                 pending_sound = "warn"
         "warn":
             boss_timer += delta
             _blink = BLINK_RED if int(boss_timer * 12.0) % 2 == 0 else Color.WHITE
+            if quakes:  # raises its club: the 5 wind-up poses over the warning
+                _show_club_frame(CYCLOP_WIND, boss_timer / BOSS_WARN_TIME)
             if boss_timer >= BOSS_WARN_TIME:
                 boss_state = "charge"
+                boss_timer = 0.0
                 pending_sound = "stomp"
         "charge":
+            if quakes:  # lunges: the club out front (its 2 lunge poses alternate)
+                _show_club_frame(CYCLOP_LUNGE, fmod(boss_timer * 6.0, 1.0))
+                boss_timer += delta
             x -= scroll_speed + (BOSS_CHARGE_SPEED * (1.3 if enraged else 1.0)) * ts
             if x + w < 0.0:
                 x = Cfg.SPAWN_X  # comes round again
                 boss_state = "enter"
+                boss_timer = 0.0
+                if quakes:
+                    _show_frame(0)
+
+
+## Show one of `frames` (art frame indexes), `t` in 0..1 picks which, if the art has them.
+func _show_club_frame(frames: Array, t: float) -> void:
+    var idx: int = frames[mini(frames.size() - 1, int(clampf(t, 0.0, 0.999) * frames.size()))]
+    if cfg["frames"].size() > idx and frame_idx != idx:
+        _show_frame(idx)
+
+
+## One tick of the cyclops's earthquake: starts when the cooldown is over; it plants its club
+## (yellow blink as the warning), jumps and comes down - the ground wave leaves when it lands.
+func _update_quake(delta: float) -> void:
+    if quake_t < 0.0:
+        if shoot_cd > 0.0:
+            return
+        quake_t = 0.0
+        _quake_landed = false
+        pending_sound = "warn"
+    quake_t += delta
+    var i := 0
+    while i < CYCLOP_QUAKE_ENDS.size() and quake_t >= CYCLOP_QUAKE_ENDS[i]:
+        i += 1
+    if i >= CYCLOP_QUAKE_ENDS.size():  # over: back to walking
+        quake_t = -1.0
+        shoot_cd = CYCLOP_QUAKE_GAP * (0.7 if enraged else 1.0)
+        _blink = Color.WHITE
+        _show_frame(0)
+        return
+    if not _quake_landed and quake_t >= CYCLOP_QUAKE_LAND:
+        _quake_landed = true
+        pending_shot = "quake"
+        pending_sound = "boom"
+    _blink = BLINK_YELLOW if i < 1 and int(quake_t * 14.0) % 2 == 0 else Color.WHITE
+    if cfg["frames"].size() > CYCLOP_QUAKE_FIRST + i:  # (the stand-in art has no poses)
+        _show_frame(CYCLOP_QUAKE_FIRST + i)
 
 
 ## One tick of the virus boss's throw: starts when the cooldown is over, plays frames 5-9 of its
@@ -676,11 +861,13 @@ func _update_shooting(delta: float, target: Rect2) -> void:
         _blink = BLINK_YELLOW if int(shoot_telegraph * 14.0) % 2 == 0 else Color.WHITE
         if shoot_telegraph <= 0.0:
             pending_shot = shoot_kind
-            shoot_cd = randf_range(3.0, 4.5)
+            var gap: Vector2 = cfg.get("shoot_gap", Vector2(3.0, 4.5))
+            shoot_cd = randf_range(gap.x, gap.y)
         return
     shoot_cd -= delta
     if shoot_cd <= 0.0 and _shot_lined_up(r, target):
         shoot_telegraph = TELEGRAPH
+        shoot_aim = target.get_center()  # locked now: the squirrel can move while the warning blinks
         pending_sound = "warn"
 
 
@@ -691,6 +878,8 @@ func _shot_lined_up(r: Rect2, target: Rect2) -> bool:
             return dx > 140.0 and dx < 520.0
         "fire":
             return dx > 200.0 and dx < 620.0
+        "fireball":
+            return dx > 150.0
     return false
 
 

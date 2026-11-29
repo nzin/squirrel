@@ -17,6 +17,8 @@ const COMPLETE_DELAY := 1.8  # "RUN COMPLETE" banner time before the fade
 const RESPAWN_DELAY := 1.4   # seconds lying down before getting back up (lives left)
 const INVULN_TIME := 2.5     # blinking invulnerability after a respawn
 const ARMOR_BREAK_GRACE := 1.5  # ...and after the Diver Armor breaks
+const SHAKE_TIME := 0.6      # screen shake after an earthquake (real seconds)
+const SHAKE_PX := 7.0
 const HURT_GRACE := 1.0      # ...and after a hit the squirrel survives (health points left)
 const FLASH_TIME := 0.22     # the white flash at the start of an explosion
 const FLASH_STRENGTH := 0.65
@@ -57,12 +59,24 @@ const CROCO_SPAWN_DISTANCE := 2300
 const BEE_SPAWN_DISTANCE := 1700    # swarms of 3
 const RACCOON_SPAWN_DISTANCE := 2600
 const OWL_SPAWN_DISTANCE := 2800
+const SNAKE_FROM_RUN := 11   # night runs 11-12 (needs its local-only art)
+const SNAKE_TO_RUN := 12
+const SNAKE_SPAWN_DISTANCE := 2200
 
 ## Which opponents appear in which run. The bird is in every run and the pterodactyl in every run
 ## from PTERO_FROM_RUN on; the others follow this table (index = run - 1; run 10 starts over at the
 ## first line, tougher through the armor and speed scaling). The owl, the bee swarm and the raccoon
 ## are licensed local-only art: without it (Enemy.is_available) the public opponents of
 ## RUN_KIND_FALLBACK stand in (never twice in one run).
+## Night mode: runs NIGHT_FROM_RUN to NIGHT_TO_RUN are played at night - everything darker (the sky
+## most), a torch with an animated flame every so often (see Torch), the HUD text in white.
+const NIGHT_FROM_RUN := 10
+const NIGHT_TO_RUN := 12
+const NIGHT_SKY := Color(0.14, 0.16, 0.32)
+const NIGHT_WORLD := Color(0.45, 0.48, 0.7)
+const NIGHT_PLAYER := Color(0.7, 0.72, 0.9)
+const TORCH_SPACING := 800  # scroll px between two torches (plus up to 400 more)
+const PHOENIX_SPAWN_DISTANCE := 2600  # night runs: burning ashes roll in this often (one phoenix at a time)
 const PTERO_FROM_RUN := 2
 const RUN_KINDS := [
     ["skunk"],
@@ -75,9 +89,12 @@ const RUN_KINDS := [
     ["skunk", "owl", "bee"],
     ["skunk", "owl", "bee", "raccoon"],
 ]
+## The night runs (10-12) have their own ground cast (the phoenix and, from 11, the snake come on top):
+## run 10 skunk; runs 11 and 12 beaver only (no skunk, and the mole is gone from run 12).
+const NIGHT_KINDS := {10: ["skunk"], 11: ["beaver"], 12: ["beaver"]}
 const RUN_KIND_FALLBACK := {"owl": "ptero", "bee": "beaver", "raccoon": "croco"}
 
-const LAYERS := ["trees", "ground", "air", "clouds", "rainbow", "boxes", "popups", "player", "shots"]
+const LAYERS := ["torches", "trees", "ground", "air", "lit", "clouds", "rainbow", "boxes", "popups", "player", "shots"]
 
 # --- game state (whole game) ---
 var profile := Profile.new()   # saved: best score / run, language
@@ -111,6 +128,10 @@ var announce_timer := 0.0
 
 var next_box := 200.0
 var next_tree := 500.0
+var shake := 0.0              # seconds of screen shake left (the cyclops's earthquake)
+var next_torch := 300.0
+var next_phoenix := 1500.0
+var next_snake := 1200.0
 var next_skunk := 1000.0
 var next_beaver := 1000.0
 var next_mole := 1200.0
@@ -165,6 +186,7 @@ var _fist_end_played := false
 var shots: Array[Shot] = []
 var boxes: Array[Box] = []
 var trees: Array[TreeProp] = []
+var torches: Array[Torch] = []     # night-mode scenery
 var enemies: Array[Enemy] = []
 var ridden: Enemy = null       # the bird the squirrel is riding (it keeps its place on screen until the next jump)
 var enemy_shots: Array[EnemyShot] = []
@@ -249,11 +271,20 @@ static func kinds_for_run(run_number: int, available := Callable()) -> Array[Str
     var out: Array[String] = ["bird"]
     if run_number >= PTERO_FROM_RUN:
         out.append("ptero")
-    for k: String in RUN_KINDS[(run_number - 1) % RUN_KINDS.size()]:
+    if Game.is_night(run_number) and available.call("phoenix"):
+        out.append("phoenix")  # (no art: no phoenix, nothing stands in for it)
+    if run_number >= SNAKE_FROM_RUN and run_number <= SNAKE_TO_RUN and available.call("snake"):
+        out.append("snake")
+    var table: Array = NIGHT_KINDS[run_number] if NIGHT_KINDS.has(run_number) else RUN_KINDS[(run_number - 1) % RUN_KINDS.size()]
+    for k: String in table:
         var kind: String = k if available.call(k) else RUN_KIND_FALLBACK.get(k, k)
         if not out.has(kind):
             out.append(kind)
     return out
+
+
+static func is_night(run_number: int) -> bool:
+    return run_number >= NIGHT_FROM_RUN and run_number <= NIGHT_TO_RUN
 
 
 static func is_boss_run(run_number: int) -> bool:
@@ -280,11 +311,16 @@ func start_run() -> void:
     weapon = "harpoon" if armored else loadout.equipped
     var d := float(run - 1)
     run_kinds = Game.kinds_for_run(run)
+    _apply_night()
+    shake = 0.0
     scroll_speed = Cfg.SCROLL_SPEED + 0.25 * minf(d, 8.0)
     # spawns get denser within a group of runs, then ease off for the next group's newcomers
     gap_factor = 1.0 / (1.0 + 0.12 * float((run - 1) % BOSS_EVERY))
     next_box = 200.0
     next_tree = 500.0
+    next_torch = 300.0
+    next_phoenix = 1500.0
+    next_snake = 1200.0
     next_skunk = 1000.0
     next_beaver = 1000.0
     next_mole = 1200.0
@@ -306,6 +342,7 @@ func start_run() -> void:
     _clear(shots)
     _clear(boxes)
     _clear(trees)
+    _clear(torches)
     _clear(enemies)
     ridden = null
     _clear(enemy_shots)
@@ -913,8 +950,20 @@ func _update_audio() -> void:
     audio.set_muffled(paused)
 
 
+## The screen shakes while `shake` runs: every layer and the background are nudged at random.
+func _update_shake(real_delta: float) -> void:
+    shake = maxf(0.0, shake - real_delta)
+    var off := Vector2.ZERO
+    if shake > 0.0:
+        off = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * SHAKE_PX * (shake / SHAKE_TIME)
+    background.position = off
+    for layer_name: String in LAYERS:
+        layers[layer_name].position = off
+
+
 func frame(delta: float) -> void:
     _update_fade(delta)
+    _update_shake(delta)
     flash = maxf(0.0, flash - delta / FLASH_TIME)  # real time, so it is as brief in slow motion
     _update_audio()
     # frozen: paused, between runs, or while the screen is fading in/out
@@ -936,6 +985,8 @@ func frame(delta: float) -> void:
         scroll_offset += sp
         _spawn_boxes()
         _spawn_trees()
+        _spawn_torches()
+        _spawn_phoenix()
         _spawn_ground_enemies()
         _spawn_birds()
         _spawn_flyers()
@@ -970,6 +1021,11 @@ func frame(delta: float) -> void:
             t.update(sp)
         if not t.active:
             _drop(trees, t)
+    for tc: Torch in torches.duplicate():
+        if live:
+            tc.update(sp, gd)
+        if not tc.active:
+            _drop(torches, tc)
     for e: Enemy in enemies.duplicate():
         if live:
             var old_x := e.x
@@ -1109,7 +1165,7 @@ func _hud_state() -> Dictionary:
         "score": score, "acorns": acorns, "coins": loadout.coins, "best": profile.best_score,
         "weapon": weapon_def["name"], "weapon_ammo": weapon_def["ammo"], "chestnuts": loadout.stock_left("chestnut"),
         "run": run, "in_run": phase == "run",
-        "fists": loadout.fists, "lives": loadout.lives, "armored": armored, "armor_hp": armor_hp,
+        "fists": loadout.fists, "lives": loadout.lives, "armored": armored, "armor_hp": armor_hp, "night": Game.is_night(run),
         "health": health, "max_health": loadout.max_health(),
         "matrix": clampf((1.0 - Cfg.time_scale) / (1.0 - FIST_SLOW), 0.0, 1.0),
         "time_left": maxf(0.0, RUN_SECONDS - run_time), "progress": run_time / RUN_SECONDS,
@@ -1169,6 +1225,38 @@ func _spawn_boxes() -> void:
     next_box = scroll_offset + randi_range(BOX_SPAWN_DISTANCE, BOX_SPAWN_DISTANCE + 400)
 
 
+## Darken (or restore) the world for night-mode runs: the sky most, the shots and popups stay bright.
+func _apply_night() -> void:
+    var night := Game.is_night(run)
+    background.modulate = NIGHT_SKY if night else Color.WHITE
+    for layer_name: String in ["trees", "ground", "air", "boxes", "rainbow"]:
+        layers[layer_name].modulate = NIGHT_WORLD if night else Color.WHITE
+    layers["clouds"].modulate = NIGHT_SKY.lightened(0.15) if night else Color.WHITE
+    layers["player"].modulate = NIGHT_PLAYER if night else Color.WHITE
+
+
+## Night runs: a torch planted in the ground every so often (scenery behind everything).
+func _spawn_torches() -> void:
+    if not Game.is_night(run) or scroll_offset < next_torch:
+        return
+    var tc := Torch.new()
+    tc.place(Cfg.SPAWN_X, Cfg.SOIL_Y - tc.h + Torch.SINK)
+    layers["torches"].add_child(tc)
+    torches.append(tc)
+    next_torch = scroll_offset + randi_range(TORCH_SPACING, TORCH_SPACING + 400)
+
+
+## Night runs: burning ashes come in along the ground, a phoenix is born from them (one at a time).
+func _spawn_phoenix() -> void:
+    if boss_spawned or not run_kinds.has("phoenix") or scroll_offset < next_phoenix:
+        return
+    next_phoenix = scroll_offset + _gap(PHOENIX_SPAWN_DISTANCE, 1500)
+    for e: Enemy in enemies:
+        if e.kind == "phoenix":
+            return
+    _spawn_enemy("phoenix")
+
+
 func _spawn_trees() -> void:
     if scroll_offset < next_tree:
         return
@@ -1190,7 +1278,8 @@ func _spawn_enemy(kind: String, py: float = -1.0) -> Enemy:
     e.anchor()
     e.scale_for_run(run)
     e.sync()
-    layers["air" if e.air else "ground"].add_child(e)
+    # the phoenix is made of fire: its layer is never darkened at night
+    layers["lit" if kind == "phoenix" else ("air" if e.air else "ground")].add_child(e)
     enemies.append(e)
     return e
 
@@ -1216,6 +1305,10 @@ func _spawn_ground_enemies() -> void:
         next_raccoon = scroll_offset + _gap(RACCOON_SPAWN_DISTANCE, 1200)
         if Enemy.is_available("raccoon"):
             _spawn_enemy("raccoon")
+    if run_kinds.has("snake") and scroll_offset >= next_snake:
+        next_snake = scroll_offset + _gap(SNAKE_SPAWN_DISTANCE, 1000)
+        if Enemy.is_available("snake"):
+            _spawn_enemy("snake")
     if run_kinds.has("mole") and scroll_offset >= next_mole:
         _spawn_enemy("mole")
         next_mole = scroll_offset + _gap(MOLE_SPAWN_DISTANCE, 1000)
@@ -1332,6 +1425,14 @@ func _fire_enemy_shot(e: Enemy, kind: String) -> void:
     match kind:
         "gas":
             es = EnemyShot.create("gas", r.position.x - 6.0, Cfg.SOIL_Y - 22.0)
+        "quake":  # the cyclops comes down: a wave leaves its feet along the ground, and the screen shakes
+            es = EnemyShot.create("quake", e.x + e.w * 0.25, Cfg.SOIL_Y - 18.0)
+            shake = SHAKE_TIME
+        "fireball":  # the phoenix breathes it out from its beak (front-top of its sprite), aimed at where the
+            # squirrel was when the throw started (the warning blink), not where it is now
+            var beak := Vector2(e.x + e.w * 0.14, e.y + e.h * 0.34)
+            var aim_at: Vector2 = e.shoot_aim if e.shoot_aim != Vector2.ZERO else squirrel.rect().get_center()
+            es = EnemyShot.create("fireball", beak.x, beak.y, (aim_at - beak).normalized())
         "virus":  # the boss's tail lets go of it (top-left of its art): it comes down on the squirrel
             var sqr := squirrel.rect()
             es = EnemyShot.create("virus", e.x + e.w * 0.3, e.y + e.h * 0.1, Vector2(sqr.get_center().x, sqr.end.y - 16.0))
@@ -1345,7 +1446,7 @@ func _fire_enemy_shot(e: Enemy, kind: String) -> void:
     match kind:
         "gas":
             audio.sfx("hiss")
-        "fire":
+        "fire", "fireball":
             audio.sfx("fireball")
         "virus":
             audio.sfx("throw_pinecone")

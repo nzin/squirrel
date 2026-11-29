@@ -381,6 +381,24 @@ func _initialize() -> void:
     bomb.detonate()
     game._update_shots()
     check(near1.defeated and near2.defeated and not far1.defeated, "pinecone blast hits nearby enemies only")
+    # a pinecone thrown at ground opponents explodes only on reaching one, and deals 5 to each one close by
+    game.new_game()
+    _quiet(game)
+    var pn1 := Enemy.create("beaver", 480.0, 460.0)
+    var pn2 := Enemy.create("beaver", 540.0, 460.0)
+    var pn_far := Enemy.create("beaver", 700.0, 460.0)
+    for en in [pn1, pn2, pn_far]:
+        en.hp = 8
+        en.max_hp = 8
+        game.layers["ground"].add_child(en)
+        game.enemies.append(en)
+    var rolling := Shot.create("pinecone", game.squirrel.x + game.squirrel.w, game.squirrel.y + 20.0)
+    game._add_shot(rolling)
+    var rolled := 0
+    while rolled < 300 and not rolling.exploding:
+        game._update_shots()
+        rolled += 1
+    check(rolling.exploding and rolled > 20 and pn1.hp == 3 and pn2.hp == 3 and pn_far.hp == 8, "the pinecone bounces until it reaches an opponent, then deals 5 to those close by (hp %d, %d, far %d)" % [pn1.hp, pn2.hp, pn_far.hp])
 
     # a piercing shot (the boomerang's trait) hits everything in line and survives
     game.new_game()
@@ -430,13 +448,17 @@ func _initialize() -> void:
     check(boom_nut.blast_ticks == want_ticks, "...and lasts as long as its animation needs (%.0f ticks)" % want_ticks)
     check(Shot.mushroom_art().size() == 0 or Shot.mushroom_art().size() == 10, "the mushroom-cloud animation has all 10 frames or none (%d)" % Shot.mushroom_art().size())
     check(Shot.ground_art().size() == 0 or Shot.ground_art().size() == 9, "the ground-burst animation has all 9 frames or none (%d)" % Shot.ground_art().size())
-    var landing := Shot.create("pinecone", 300.0, 480.0)  # falls to the ground and explodes there
-    var land_ticks := 0
-    while not landing.exploding and land_ticks < 300:
+    var landing := Shot.create("pinecone", 300.0, 480.0)  # falls to the ground... and bounces on, never exploding there
+    var bounces_seen := 0
+    for i in 400:
         landing.update(game.squirrel, [])
-        land_ticks += 1
-    var want_ground := "ground" if Shot.ground_art().size() == 9 else ("mushroom" if Shot.mushroom_art().size() == 10 else "ring")
-    check(landing.exploding and landing.burst == want_ground, "a pinecone that lands plays the ground burst (%s)" % landing.burst)
+        if landing.bounced:
+            bounces_seen += 1
+            landing.bounced = false
+        if not landing.active:
+            break
+    check(bounces_seen >= 3 and not landing.exploding, "a pinecone bounces along the ground, never exploding there (%d bounces)" % bounces_seen)
+    check(Shot.create("pinecone", 0.0, 0.0).damage == 5, "the pinecone explosion deals 5 damage")
     var airburst := Shot.create("pinecone", 300.0, 300.0)
     airburst.detonate()
     check(airburst.burst == ("mushroom" if Shot.mushroom_art().size() == 10 else "ring"), "one that hits something in the air plays the mushroom cloud (%s)" % airburst.burst)
@@ -1157,8 +1179,11 @@ func _initialize() -> void:
         opk_got.sort()
         check(opk_got == opk_want, "run %d: %s" % [r, opk_want])
         var opk_again: Array = Game.kinds_for_run(r + 9, opk_all_avail)
+        opk_again.erase("phoenix")  # (the night runs 10-12 add the phoenix, tested below)
+        opk_again.erase("snake")  # (and runs 11-12 the snake)
         opk_again.sort()
-        check(opk_again == opk_want or (r == 1 and opk_again.size() == opk_want.size() + 1), "run %d starts over like run %d (the pterodactyl is there from run 2)" % [r + 9, r])
+        if r >= 4:  # (runs 10-12 are the night runs, with a cast of their own, tested below)
+            check(opk_again == opk_want or (r == 1 and opk_again.size() == opk_want.size() + 1), "run %d starts over like run %d" % [r + 9, r])
     check(Game.kinds_for_run(1, opk_all_avail).has("bird") and not Game.kinds_for_run(1, opk_all_avail).has("ptero") and Game.kinds_for_run(2, opk_all_avail).has("ptero"), "bird in every run, pterodactyl from run 2")
     var opk_fb7: Array = Game.kinds_for_run(7, opk_none_avail)
     var opk_fb9: Array = Game.kinds_for_run(9, opk_none_avail)
@@ -1168,6 +1193,190 @@ func _initialize() -> void:
     var opk_plain: Array = Game.kinds_for_run(4)
     opk_plain.sort()
     check(opk_plain == ["bird", "croco", "mole", "ptero", "skunk"], "the default asks Enemy.is_available (the public ones are always there)")
+    print("night casts")
+    var night_want := {10: ["bird", "phoenix", "ptero", "skunk", "snake"], 11: ["beaver", "bird", "phoenix", "ptero", "snake"], 12: ["beaver", "bird", "phoenix", "ptero", "snake"]}
+    for nr: int in night_want:
+        var night_got: Array = Game.kinds_for_run(nr, opk_all_avail)
+        night_got.sort()
+        var night_exp: Array = night_want[nr].duplicate()
+        if nr == 10:
+            night_exp.erase("snake")  # the snake comes in run 11
+        night_exp.sort()
+        check(night_got == night_exp, "night run %d: %s" % [nr, night_exp])
+    check(not Game.kinds_for_run(11, opk_all_avail).has("skunk") and not Game.kinds_for_run(12, opk_all_avail).has("skunk") and Game.kinds_for_run(10, opk_all_avail).has("skunk"), "no skunk in runs 11 and 12")
+    check(not Game.kinds_for_run(12, opk_all_avail).has("mole") and Game.kinds_for_run(3, opk_all_avail).has("mole"), "no mole in run 12 (it stays in run 3)")
+    check(Game.kinds_for_run(13, opk_all_avail) == Game.kinds_for_run(4, opk_all_avail), "run 13 is back to the day table, like run 4")
+
+    print("phoenix")
+    var phx_art := Enemy.is_available("phoenix")
+    var with_phx: Array = Game.kinds_for_run(11, opk_all_avail)
+    var without_phx: Array = Game.kinds_for_run(11, opk_none_avail)
+    check(with_phx.has("phoenix") and not without_phx.has("phoenix") and not Game.kinds_for_run(9, opk_all_avail).has("phoenix") and not Game.kinds_for_run(13, opk_all_avail).has("phoenix"), "the phoenix is in the night runs (10-12) only, and only with its art")
+    if phx_art:
+        check(Enemy.create("phoenix", 0.0, 0.0).cfg["frames"].size() == 17 and Enemy.KINDS["phoenix"]["hp"] == 4, "the phoenix has its 17 frames (ashes, birth, flight)")
+        var ph := Enemy.create("phoenix", Cfg.SPAWN_X, Cfg.SOIL_Y - 178.0)
+        ph.scale_for_run(11)
+        ph.anchor()
+        var ph_target := Rect2(50.0, 460.0, 40.0, 40.0)
+        check(not ph.hittable() and ph.ai_state == "ashes", "it starts as burning ashes: harmless, acorns pass through")
+        var ph_frames := {}
+        var ph_born_at := -1
+        var ph_fly_at := -1
+        var ph_x0 := ph.x
+        var ph_shot := ""
+        var ph_leave_at := -1
+        var ph_hover_x := 0.0
+        for i in 1400:
+            ph.update(5.0, dt, ph_target)
+            ph_frames[ph.frame_idx] = true
+            if ph_born_at < 0 and ph.ai_state == "birth":
+                ph_born_at = i
+            if ph_fly_at < 0 and ph.ai_state == "fly":
+                ph_fly_at = i
+            if ph.ai_state == "fly" and i == ph_fly_at + 180:
+                ph_hover_x = ph.x
+            var got := ph.take_shot()
+            if got != "" and ph_shot == "":
+                ph_shot = got
+            if ph_leave_at < 0 and ph.ai_state == "leave":
+                ph_leave_at = i
+            if not ph.active:
+                break
+        check(ph_born_at > 0 and ph_x0 - 5.0 * ph_born_at <= Cfg.SCREEN_W - ph.w - Enemy.PHOENIX_HATCH_X + 6.0, "the ashes scroll in with the ground and the phoenix is born once on screen (tick %d)" % ph_born_at)
+        check(ph_fly_at - ph_born_at < 40 and ph_fly_at - ph_born_at > 20, "the birth is quick: about half a second from the first flame to the first wing beat (%d ticks)" % (ph_fly_at - ph_born_at))
+        check(ph_fly_at > ph_born_at and ph_frames.has(4) and ph_frames.has(8) and ph_frames.has(9) and ph_frames.has(16), "...born over its 5 frames, then it flies over its 8 (frames seen %d)" % ph_frames.size())
+        check(absf(ph_hover_x - (Cfg.SCREEN_W - ph.w - 30.0)) < 10.0, "it hovers on the right of the screen (x=%.0f) while the world scrolls on" % ph_hover_x)
+        check(ph_shot == "fireball", "it throws fireballs while it hovers")
+        check(ph_leave_at > ph_fly_at + 400 and not ph.active, "after a while it flies off to the left and is gone")
+        var ph2 := Enemy.create("phoenix", 600.0, 100.0)
+        ph2.scale_for_run(11)
+        ph2.ai_state = "fly"
+        ph2.air = true
+        check(ph2.hittable(), "a flying phoenix can be hit")
+        check(ph2.hit(ph2.hp) and ph2.defeated, "...and defeated")
+        # the fireball flies at the squirrel
+        game.new_game()
+        _quiet(game)
+        var ph3 := Enemy.create("phoenix", 600.0, 200.0)
+        ph3.ai_state = "fly"
+        ph3.air = true
+        game.layers["air"].add_child(ph3)
+        game.enemies.append(ph3)
+        game._fire_enemy_shot(ph3, "fireball")
+        var fb: EnemyShot = game.enemy_shots[game.enemy_shots.size() - 1]
+        check(fb.kind == "fireball" and fb.vx < 0.0 and fb.vy > 0.0, "the fireball leaves its beak, aimed down-left at the squirrel")
+        for i in 160:
+            game.frame(dt)
+            if game.squirrel.game_over:
+                break
+        check(game.squirrel.game_over, "...and a fireball that reaches the squirrel is lethal")
+        # the fireball flies at where the squirrel was when the throw STARTED, not where it is when it leaves
+        game.new_game()
+        _quiet(game)
+        var ph4 := Enemy.create("phoenix", 540.0, 200.0)
+        ph4.ai_state = "fly"
+        ph4.air = true
+        ph4.can_shoot = true
+        ph4.shoot_cd = 0.0
+        game.layers["lit"].add_child(ph4)
+        game.enemies.append(ph4)
+        var aim_start: Vector2 = game.squirrel.rect().get_center()
+        ph4.update(0.0, dt, game.squirrel.rect())
+        check(ph4.shoot_telegraph > 0.0 and ph4.shoot_aim == aim_start, "the throw starts: the squirrel's position is noted (%s)" % [ph4.shoot_aim])
+        game.squirrel.y -= 120.0  # the squirrel jumps while the phoenix blinks
+        var ph_fired := ""
+        for i in 60:
+            ph4.update(0.0, dt, game.squirrel.rect())
+            ph_fired = ph4.take_shot()
+            if ph_fired != "":
+                break
+        check(ph_fired == "fireball", "...the fireball leaves after the warning")
+        game._fire_enemy_shot(ph4, "fireball")
+        var fb4: EnemyShot = game.enemy_shots[game.enemy_shots.size() - 1]
+        var beak4 := Vector2(ph4.x + ph4.w * 0.14, ph4.y + ph4.h * 0.34)
+        var want_dir: Vector2 = (aim_start - beak4).normalized()
+        var now_dir: Vector2 = (game.squirrel.rect().get_center() - beak4).normalized()
+        check(fb4.vx / 5.5 > want_dir.x - 0.01 and fb4.vx / 5.5 < want_dir.x + 0.01 and fb4.vy / 5.5 > want_dir.y - 0.01 and fb4.vy / 5.5 < want_dir.y + 0.01 and absf(want_dir.y - now_dir.y) > 0.1, "...and it flies at the old position, not at where the squirrel is now")
+        # spawning: night runs only, one at a time, never during the boss
+        game.new_game()
+        game.run = 9
+        game.start_run()
+        game.scroll_offset = 9000.0
+        game._spawn_phoenix()
+        check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "phoenix").is_empty(), "no ashes in a daylight run")
+        game.run = 11
+        game.start_run()
+        game.scroll_offset = 9000.0
+        game._spawn_phoenix()
+        game.scroll_offset += 9000.0
+        game._spawn_phoenix()
+        check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "phoenix").size() == 1, "a night run sends in burning ashes, one phoenix at a time")
+        game.boss_spawned = true
+        for e: Enemy in game.enemies.duplicate():
+            game._drop(game.enemies, e)
+        game.scroll_offset += 9000.0
+        game._spawn_phoenix()
+        check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "phoenix").is_empty(), "...and none during the boss fight")
+    else:
+        game.new_game()
+        game.run = 11
+        game.start_run()
+        game.scroll_offset = 9000.0
+        game._spawn_phoenix()
+        check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "phoenix").is_empty(), "no phoenix art: it never spawns (and no crash)")
+    var halo_fb := EnemyShot.create("fireball", 600.0, 300.0, Vector2(-1.0, 0.0))
+    game.layers["shots"].add_child(halo_fb)
+    check(halo_fb._halo != null and halo_fb._halo.material is CanvasItemMaterial and (halo_fb._halo.material as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_ADD and halo_fb._halo.scale.x * 128.0 > halo_fb.w * 2.5, "the phoenix fireball has a light halo (additive glow, much wider than the ball)")
+    var halo_s0 := halo_fb._halo.scale.x
+    for i in 8:
+        halo_fb.update(dt)
+    check(not is_equal_approx(halo_fb._halo.scale.x, halo_s0), "...that pulses as it flies")
+    game.layers["shots"].remove_child(halo_fb)
+    halo_fb.free()
+    var no_halo := EnemyShot.create("gas", 600.0, 300.0)
+    game.layers["shots"].add_child(no_halo)
+    check(no_halo._halo == null, "other projectiles have none")
+    game.layers["shots"].remove_child(no_halo)
+    no_halo.free()
+    var fb2 := EnemyShot.create("fireball", 600.0, 300.0, Vector2(-1.0, 0.0))
+    fb2.update(dt)
+    check(fb2.vx < 0.0 and fb2.x < 600.0 - fb2.w / 2.0, "a fireball works without its art too")
+
+    print("snake")
+    var snake_art := Enemy.is_available("snake")
+    var s_all := func(_k: String) -> bool: return true
+    var s_none := func(_k: String) -> bool: return false
+    check(Game.kinds_for_run(11, s_all).has("snake") and Game.kinds_for_run(12, s_all).has("snake") and not Game.kinds_for_run(10, s_all).has("snake") and not Game.kinds_for_run(13, s_all).has("snake") and not Game.kinds_for_run(9, s_all).has("snake"), "the snake is in runs 11 and 12 only")
+    check(not Game.kinds_for_run(11, s_none).has("snake"), "...and only with its art")
+    if snake_art:
+        var sn := Enemy.create("snake", 600.0, Cfg.SOIL_Y - 53.0)
+        check(sn.cfg["frames"].size() == 4 and sn.hp == 2 and sn.rect().size.y <= 125.0 and absf(sn.rect().end.y - Cfg.SOIL_Y) < 1.0, "the snake has its 4 frames, 2 hp, is jumpable (%.0f px) and stands on the ground" % sn.rect().size.y)
+        check(sn.rect().size.x < sn.w * 0.5 and is_equal_approx(sn.rect().position.x, sn.x), "only its head and neck are solid (%.0f of %.0f px)" % [sn.rect().size.x, sn.w])
+        var sn_frames := {}
+        var sn_x0 := sn.x
+        for i in 60:
+            sn.update(5.0, dt)
+            sn_frames[sn.frame_idx] = true
+        check(sn_frames.size() == 4 and sn_x0 - sn.x > 60.0 * 5.0, "it slithers through its 4 frames, faster than the ground scrolls (%.0f px in 1 s)" % (sn_x0 - sn.x))
+        game.new_game()
+        game.run = 11
+        game.start_run()
+        game.scroll_offset = 9000.0
+        game._spawn_ground_enemies()
+        check(not game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "snake").is_empty(), "a night run 11 sends in snakes")
+        game.run = 10
+        game.start_run()
+        game.scroll_offset = 9000.0
+        game._spawn_ground_enemies()
+        check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "snake").is_empty(), "...but not run 10")
+    else:
+        game.new_game()
+        game.run = 11
+        game.start_run()
+        game.scroll_offset = 9000.0
+        game._spawn_ground_enemies()
+        check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "snake").is_empty(), "no snake art: it never spawns (and no crash)")
+
     # what really spawns in a run: only that run's kinds (the spawn timers are driven by hand)
     for r in range(1, 10):
         game.new_game()
@@ -1198,6 +1407,61 @@ func _initialize() -> void:
     game.run = 4
     game.start_run()
     check(gap1 == 1.0 and gap3 < gap1 and is_equal_approx(game.gap_factor, 1.0), "spawns get denser over three runs, then ease off")
+
+    print("night mode")
+    check(not Game.is_night(9) and Game.is_night(10) and Game.is_night(11) and Game.is_night(12) and not Game.is_night(13), "runs 10 to 12 are played at night")
+    game.new_game()
+    game.run = 9
+    game.start_run()
+    check(game.background.modulate == Color.WHITE and game.layers["trees"].modulate == Color.WHITE and game.layers["player"].modulate == Color.WHITE, "run 9 is in daylight")
+    game.scroll_offset = 5000.0
+    game._spawn_torches()
+    check(game.torches.is_empty(), "...with no torches")
+    game.run = 10
+    game.start_run()
+    check(game.background.modulate.r < 0.25 and game.background.modulate.b < 0.4, "run 10: the sky is very dark")
+    check(game.layers["trees"].modulate.r < 0.6 and game.layers["ground"].modulate.r < 0.6 and game.layers["boxes"].modulate.r < 0.6, "...and so is everything else (darker than the day)")
+    check(game.layers["player"].modulate.r > game.layers["trees"].modulate.r and game.layers["shots"].modulate == Color.WHITE and game.layers["popups"].modulate == Color.WHITE, "...except the shots and popups, and the squirrel stays readable")
+    game.hud.refresh(game._hud_state())
+    check(game.hud.score_label.get_theme_color("font_color") == Color.WHITE, "the HUD text turns white")
+    var torch_spawns := 0
+    var last_count := 0
+    var torch_x := []
+    for step in 100:
+        game.scroll_offset += 100.0
+        game._spawn_torches()
+        if game.torches.size() > last_count:
+            torch_spawns += 1
+            torch_x.append(game.scroll_offset)
+        last_count = game.torches.size()
+        for tc: Torch in game.torches.duplicate():
+            game._drop(game.torches, tc)
+        last_count = 0
+    var gap_ok := true
+    for k in range(1, torch_x.size()):
+        gap_ok = gap_ok and torch_x[k] - torch_x[k - 1] >= Game.TORCH_SPACING and torch_x[k] - torch_x[k - 1] <= Game.TORCH_SPACING + 500.0
+    check(torch_spawns >= 7 and torch_spawns <= 12 and gap_ok, "a torch is planted on a regular basis (%d over 10000 px, gaps %s)" % [torch_spawns, torch_x])
+    game.scroll_offset += 5000.0
+    game._spawn_torches()
+    var torch: Torch = game.torches[0]
+    check(absf(torch.y + torch.h - (Cfg.SOIL_Y + Torch.SINK)) < 0.5 and torch.x == Cfg.SPAWN_X, "a torch stands on the ground, coming in from the right")
+    var x0 := torch.x
+    torch.update(5.0, 1.0 / 60.0)
+    check(torch.x == x0 - 5.0, "it scrolls with the ground")
+    var seen_frames := {}
+    for i in 40:
+        torch.update(0.0, 1.0 / 60.0)
+        seen_frames[torch.flame_index] = true
+    check(seen_frames.size() == 7, "the flame plays its 7 frames (saw %d)" % seen_frames.size())
+    torch.x = -500.0
+    torch.update(1.0, 1.0 / 60.0)
+    check(not torch.active, "a torch that left the screen is dropped")
+    check(not game.is_ancestor_of(torch) or torch.get_parent() == game.layers["torches"], "torches live in their own layer, behind everything")
+    game.run = 13
+    game.start_run()
+    check(game.background.modulate == Color.WHITE and game.torches.is_empty() and game.layers["player"].modulate == Color.WHITE, "run 13 is back to daylight, torches gone")
+    game.hud.refresh(game._hud_state())
+    check(game.hud.score_label.get_theme_color("font_color") == Color.BLACK, "...and black HUD text")
 
     print("Diver Armor")
     game.new_game()
@@ -1323,11 +1587,19 @@ func _initialize() -> void:
 
     print("bosses")
     var boss_kinds: Array[String] = []
-    for tier in 6:
+    for tier in 8:
         var bb := Enemy.create_boss(tier, 0.0, 0.0)
         boss_kinds.append(bb.kind)
         check(bb.rect().size.y <= 125.0 and bb.hp >= 10, "boss %s (tier %d) is jumpable (%.0f px tall) and tough (%d hp)" % [bb.kind, tier, bb.rect().size.y, bb.hp])
-    check(boss_kinds == ["boss_beaver", "boss_boar", "boss_virus", "boss_beaver", "boss_boar", "boss_virus"], "bosses cycle beaver, boar, virus monster %s" % [boss_kinds])
+    check(boss_kinds == ["boss_beaver", "boss_boar", "boss_virus", "boss_cyclop", "boss_beaver", "boss_boar", "boss_virus", "boss_cyclop"], "bosses cycle beaver, boar, virus monster, cyclops %s" % [boss_kinds])
+    check(Enemy.create_boss(3, 0.0, 0.0).kind == "boss_cyclop" and Enemy.create_boss(3, 0.0, 0.0).hp == 24 and Enemy.create_boss(7, 0.0, 0.0).hp == 28, "the cyclops (run 12) has 24 hp, 4 more on the next cycle")
+    game.new_game()
+    game.run = 12
+    game.start_run()
+    game.run_time = Game.RUN_SECONDS - 0.01
+    game.frame(dt)
+    game.frame(dt)
+    check(game.boss != null and game.boss.kind == "boss_cyclop", "the boss at the end of run 12 is the cyclops")
     # the virus monster lobs viruses with its tail instead of spitting fire
     var vb := Enemy.create_boss(2, 540.0, 310.0)
     vb.boss_state = "idle"
@@ -1382,6 +1654,75 @@ func _initialize() -> void:
     game._shot_hits_enemy_shots(shot_down)
     check(not dodged.active, "an acorn shoots a virus down")
 
+
+    # the cyclops: earthquake (a ground wave and a screen shake), club attack, walking
+    var cy := Enemy.create_boss(3, 520.0, 300.0)
+    cy.boss_state = "idle"
+    cy.shoot_cd = 0.0
+    var cy_frames := {}
+    var cy_quake_at := -1.0
+    var cy_shots: Array[String] = []
+    var cy_t := 0.0
+    var cy_cut := false
+    for i in 150:
+        var was_q := cy.quake_t >= 0.0
+        cy.update(3.0, dt)
+        cy_t += dt
+        cy_frames[cy.frame_idx] = true
+        var got := cy.take_shot()
+        if got != "":
+            cy_shots.append(got)
+            if got == "quake" and cy_quake_at < 0.0:
+                cy_quake_at = cy_t
+        cy_cut = cy_cut or (was_q and cy.quake_t < 0.0 and cy_t < 1.9)
+    check(cy_quake_at > 1.0 and cy_quake_at < 1.5 and not cy_shots.has("fire") and not cy_shots.has("virus") and not cy_cut, "the cyclops brings an earthquake down about 1.25 s into its stomp (%.2f s), no fireballs" % cy_quake_at)
+    if cy.cfg["frames"].size() >= 20:
+        check(cy_frames.has(0) and cy_frames.has(14) and cy_frames.has(17) and cy_frames.has(19), "...playing its earthquake poses (frames %s)" % [cy_frames.keys()])
+        var cy2 := Enemy.create_boss(3, 520.0, 300.0)
+        cy2.boss_state = "warn"
+        var winds := {}
+        for i in 60:
+            cy2.update(3.0, dt)
+            winds[cy2.frame_idx] = true
+        check(winds.has(4) and winds.has(8), "...and its club wind-up before the charge (frames %s)" % [winds.keys()])
+        var lunges := {}
+        for i in 40:
+            cy2.update(3.0, dt)
+            lunges[cy2.frame_idx] = true
+        check(cy2.boss_state == "charge" and (lunges.has(9) or lunges.has(10)), "...then it lunges with the club out front")
+        var cy3 := Enemy.create_boss(3, 520.0, 300.0)
+        check(cy3.rect().size.y <= 125.0 and cy3.rect().size.y > 90.0, "the cyclops is a big but jumpable body (%.0f px tall)" % cy3.rect().size.y)
+    game.new_game()
+    _quiet(game)
+    game.shake = 0.0
+    var cy4 := Enemy.create_boss(3, 520.0, 300.0)
+    game.layers["ground"].add_child(cy4)
+    game.enemies.append(cy4)
+    game._fire_enemy_shot(cy4, "quake")
+    var wave: EnemyShot = game.enemy_shots[game.enemy_shots.size() - 1]
+    check(wave.kind == "quake" and wave.vx < 0.0 and absf(wave.y + wave.h - Cfg.SOIL_Y) < 20.0 and wave.h < 45.0, "the earthquake sends a low ground wave rolling left (%.0f px tall)" % wave.h)
+    check(game.shake > 0.0, "...and the screen shakes")
+    game.frame(dt)
+    check(game.layers["ground"].position != Vector2.ZERO or game.background.position != Vector2.ZERO, "the layers are nudged while it shakes")
+    for i in 60:
+        game.frame(dt)
+    check(game.shake == 0.0 and game.layers["ground"].position == Vector2.ZERO and game.background.position == Vector2.ZERO, "...and settle back when it is over")
+    game.squirrel.y = game.squirrel.ground_y
+    wave.x = game.squirrel.x
+    wave.y = Cfg.SOIL_Y - wave.h
+    wave.sync()
+    game.invuln_timer = 0.0
+    game.frame(dt)
+    check(game.squirrel.game_over, "the ground wave kills a squirrel standing on the ground...")
+    game.new_game()
+    _quiet(game)
+    var wave2 := EnemyShot.create("quake", game.squirrel.x, Cfg.SOIL_Y - 18.0)
+    game.layers["shots"].add_child(wave2)
+    game.enemy_shots.append(wave2)
+    game.squirrel.y = game.squirrel.ground_y - 120.0  # in the air
+    game.squirrel.velocity_y = 0.0
+    game.squirrel.update([], [])
+    check(not wave2.rect().intersects(game.squirrel.rect()), "...but a jumping one flies over it")
 
     print("sound")
     var a: AudioHub = game.audio
