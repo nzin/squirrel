@@ -54,6 +54,11 @@ const TREE_SPAWN_DISTANCE := 1500
 const SKUNK_SPAWN_DISTANCE := 2000
 const BEAVER_SPAWN_DISTANCE := 1700
 const MOLE_SPAWN_DISTANCE := 1800
+const SPACEMAN_SPAWN_DISTANCE := 1800
+const SPACEMAN_WATER_AHEAD := 40.0  # the spaceman takes off this far before a water hole
+const CROCO_NO_LEAP_AHEAD := 190.0  # a crocodile doesn't leap with water this close ahead: it swims it
+const CROCO_BANK := 22.0            # px from a bank over which a crocodile sinks in (or climbs out)
+const BOLT_MAX_SLOPE := 0.6         # radians: how far from level the spaceman's blaster can aim
 const BIRD_SPAWN_DISTANCE := 1500
 const PTERO_SPAWN_DISTANCE := 2000
 const CROCO_SPAWN_DISTANCE := 2300
@@ -120,6 +125,7 @@ const RUN_KINDS := [
 ## run 10 skunk; runs 11 and 12 beaver only (no skunk, and the mole is gone from run 12).
 const NIGHT_KINDS := {10: ["skunk"], 11: ["beaver"], 12: ["beaver"]}
 const RUN_KIND_FALLBACK := {"owl": "ptero", "bee": "beaver", "raccoon": "croco"}
+const WATER_KIND_SWAP := {"mole": "spaceman", "skunk": "croco"}  # who takes whose place in the water runs
 
 const LAYERS := ["water", "torches", "trees", "planks", "ground", "air", "lit", "clouds", "front", "rainbow", "boxes", "popups", "player", "shots"]
 
@@ -162,6 +168,7 @@ var next_snake := 1200.0
 var next_skunk := 1000.0
 var next_beaver := 1000.0
 var next_mole := 1200.0
+var next_spaceman := 1200.0
 var next_croco := 1500.0
 var next_plant := 900.0
 var next_bee := 1400.0
@@ -320,7 +327,8 @@ static func kinds_for_run(run_number: int, available := Callable()) -> Array[Str
     if cycle >= SNAKE_FROM_RUN and cycle <= SNAKE_TO_RUN and available.call("snake"):
         out.append("snake")
     var table: Array = NIGHT_KINDS[cycle] if NIGHT_KINDS.has(cycle) else RUN_KINDS[(cycle - 1) % RUN_KINDS.size()]
-    for k: String in table:
+    for entry: String in table:
+        var k: String = WATER_KIND_SWAP.get(entry, entry) if Game.is_water_run(run_number) else entry
         var kind: String = k if available.call(k) else RUN_KIND_FALLBACK.get(k, k)
         if not out.has(kind):
             out.append(kind)
@@ -378,7 +386,8 @@ func start_run() -> void:
     next_skunk = 1000.0
     next_beaver = 1000.0
     next_mole = 1200.0
-    next_croco = 1500.0
+    next_spaceman = 1200.0
+    next_croco = 1000.0 if Game.is_water_run(run) else 1500.0  # (by the water: the skunk's turn)
     next_plant = 900.0
     next_bee = 1400.0
     next_raccoon = 2000.0
@@ -1419,9 +1428,25 @@ func water_at(cx: float) -> WaterHole:
     return null
 
 
-## Ground opponents jump over the water holes (the boss just wades through).
+## Ground opponents jump over the water holes (the boss just wades through). The spaceman makes a
+## real jump of it (Enemy.leap), long enough to land beyond the water, and also gets up on the
+## platforms; the crocodile swims across.
 func _leap_water(e: Enemy) -> void:
-    if e.air or e.is_boss or e.defeated or e.ai in ["hop", "phoenix", "bite"] or not Game.is_water_run(run):
+    if e.air or e.is_boss or e.defeated or not Game.is_water_run(run):
+        return
+    if e.cfg.get("swims", false):
+        _swim_water(e)
+        return
+    if e.ai in ["hop", "phoenix", "bite"]:
+        return
+    if e.ai == "spaceman":
+        e.use_platforms(planks)
+        if e.perch != null:
+            return  # up on a platform: the water is no concern
+        var body := e.rect()
+        for wh: WaterHole in water:
+            if wh.x < body.get_center().x and wh.x + wh.w > body.position.x - SPACEMAN_WATER_AHEAD:
+                e.leap(body.end.x - wh.x + 10.0)
         return
     var cx := e.rect().get_center().x
     var lift := 0.0
@@ -1431,6 +1456,20 @@ func _leap_water(e: Enemy) -> void:
             lift = sin(u * PI) * WATER_LEAP
     e.y = e.base_y - lift
     e.sync()
+
+
+## Tell a swimmer how far into the water it is, if at all.
+func _swim_water(e: Enemy) -> void:
+    var cx := e.rect().get_center().x
+    var depth := 0.0
+    var ahead := false
+    for wh: WaterHole in water:
+        if wh.covers(cx):
+            var from_bank := minf(cx - wh.x, wh.x + wh.w - cx) - WaterHole.LIP
+            depth = clampf(from_bank / CROCO_BANK, 0.05, 1.0)
+        if wh.x < cx and wh.x + wh.w > cx - CROCO_NO_LEAP_AHEAD:
+            ahead = true
+    e.wade(depth, ahead)
 
 
 ## A squirrel at ground level over a water hole falls in, and the crocodile gets it: a whole life,
@@ -1526,8 +1565,8 @@ func _spawn_enemy(kind: String, py: float = -1.0) -> Enemy:
     e.sync()
     # the phoenix is made of fire: its layer is never darkened at night
     var layer := "lit" if kind == "phoenix" else ("air" if e.air else "ground")
-    if kind == "plant":
-        layer = "front"  # in front of the clouds, which would otherwise hide its jaws
+    if kind == "plant" or kind == "spaceman":
+        layer = "front"  # in front of the clouds, which would otherwise hide a plant's jaws, a helmet
     layers[layer].add_child(e)
     enemies.append(e)
     return e
@@ -1539,21 +1578,19 @@ func _gap(base: int, extra: int) -> float:
 
 
 func _spawn_ground_enemies() -> void:
-    if boss_spawned:
-        return  # the boss fights alone
-    if water.any(func(wh: WaterHole) -> bool: return wh.x + wh.w > Cfg.SPAWN_X - 40.0):
-        return  # nobody walks in out of the water: they wait for dry ground
-    if _plant_near_spawn():
+    if boss_spawned or _plant_near_spawn():  # the boss fights alone; nobody walks into a plant
         return
+    if run_kinds.has("croco") and scroll_offset >= next_croco:  # swims: needs no dry ground
+        _spawn_enemy("croco")
+        next_croco = scroll_offset + _gap(SKUNK_SPAWN_DISTANCE if Game.is_water_run(run) else CROCO_SPAWN_DISTANCE, 1000)
+    if water.any(func(wh: WaterHole) -> bool: return wh.x + wh.w > Cfg.SPAWN_X - 40.0):
+        return  # nobody else walks in out of the water: they wait for dry ground
     if run_kinds.has("skunk") and scroll_offset >= next_skunk:
         _spawn_enemy("skunk")
         next_skunk = scroll_offset + _gap(SKUNK_SPAWN_DISTANCE, 1000)
     if run_kinds.has("beaver") and scroll_offset >= next_beaver:
         _spawn_enemy("beaver")
         next_beaver = scroll_offset + _gap(BEAVER_SPAWN_DISTANCE, 1000)
-    if run_kinds.has("croco") and scroll_offset >= next_croco:
-        _spawn_enemy("croco")
-        next_croco = scroll_offset + _gap(CROCO_SPAWN_DISTANCE, 1000)
     if run_kinds.has("raccoon") and scroll_offset >= next_raccoon:
         next_raccoon = scroll_offset + _gap(RACCOON_SPAWN_DISTANCE, 1200)
         if Enemy.is_available("raccoon"):
@@ -1565,6 +1602,9 @@ func _spawn_ground_enemies() -> void:
     if run_kinds.has("mole") and scroll_offset >= next_mole:
         _spawn_enemy("mole")
         next_mole = scroll_offset + _gap(MOLE_SPAWN_DISTANCE, 1000)
+    if run_kinds.has("spaceman") and scroll_offset >= next_spaceman:
+        _spawn_enemy("spaceman")
+        next_spaceman = scroll_offset + _gap(SPACEMAN_SPAWN_DISTANCE, 1000)
 
 
 func _spawn_birds() -> void:
@@ -1695,6 +1735,11 @@ func _fire_enemy_shot(e: Enemy, kind: String) -> void:
             es = EnemyShot.create("nut", r.position.x - 12.0, r.position.y + r.size.y * 0.45)
         "bomb":  # let go from under the alien's machine
             es = EnemyShot.create("bomb", e.x + e.w * 0.5, e.rect().end.y)
+        "bolt":  # from the spaceman's blaster toward where it aimed, never steeper than the blaster goes
+            var muzzle := e.muzzle()
+            var to: Vector2 = (e.shoot_aim if e.shoot_aim != Vector2.ZERO else squirrel.rect().get_center()) - muzzle
+            var slope := clampf(atan2(to.y, maxf(-to.x, 1.0)), -BOLT_MAX_SLOPE, BOLT_MAX_SLOPE)
+            es = EnemyShot.create("bolt", muzzle.x, muzzle.y, Vector2(-cos(slope), sin(slope)))
         _:  # "fire": aimed at the squirrel
             var from := Vector2(r.position.x, r.get_center().y)
             es = EnemyShot.create("fire", from.x, from.y, (squirrel.rect().get_center() - from).normalized())
@@ -1707,6 +1752,8 @@ func _fire_enemy_shot(e: Enemy, kind: String) -> void:
             audio.sfx("fireball")
         "virus":
             audio.sfx("throw_pinecone")
+        "bolt":
+            audio.sfx("throw_harpoon", 0.1, -2.0)
 
 
 ## The alien's bomb hits the ground: it blows up and leaves a patch of fire that the ground carries.

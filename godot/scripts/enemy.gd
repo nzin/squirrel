@@ -12,8 +12,10 @@ extends Entity
 ##    wave    sine-wave flight (bird)
 ##    dive    cruises, blinks, then dives at where the squirrel stood (ptero)
 ##    charge  walks, blinks, then dashes (beaver)
-##    hop     leaps in short jumps (croco)
+##    hop     leaps in short jumps (croco); a "swims" one swims across the water of the water runs
 ##    burrow  mole: tunnels toward the squirrel and surfaces just ahead of it
+##    spaceman  (water runs) walks, makes long low-gravity jumps (over the water and up onto the
+##            platforms) and runs at you shooting its blaster; it can shoot in mid-jump
 ##    throw   raccoon: walks, stands up, throws a nut at you, eats, walks on
 ##    bite    carnivorous plant (water runs): rooted, blinks, lunges and snaps its jaws as you come by
 ##    phoenix night runs: burning ashes scroll in, the phoenix is born from the fire, flies, hovers
@@ -45,7 +47,7 @@ const KINDS := {
         "w": 80.0, "h": 80.0, "air": false, "hp": 2,
         "frames": ["croco1.png", "croco2.png", "croco3.png"],
         "interval": 0.75, "random_frames": true, "forward": -1.0, "fall_vx": -2.5,
-        "ai": "hop",
+        "ai": "hop", "swims": true,  # (see wade())
     },
     "mole": {
         "hit": Rect2(0.10, 0.34, 0.84, 0.66), "coins": 5,
@@ -53,6 +55,22 @@ const KINDS := {
         "frames": ["mole1.png", "mole2.png"],  # 0 = underground, 1 = surfaced
         "interval": 0.0, "random_frames": false, "forward": 0.0, "fall_vx": -2.5,
         "ai": "burrow",
+    },
+    # The spaceman (water runs, in the mole's place; see _update_spaceman). Frames 1-4: walking, 5-8:
+    # jumping, 9-12: running and shooting. Its art is licensed and local-only
+    # (godot/private/spaceman_1..12.png); without it the spaceman is drawn.
+    "spaceman": {
+        "hit": Rect2(0.25, 0.04, 0.60, 0.95), "coins": 8,
+        "w": 75.0, "h": 80.0, "air": false, "hp": 1,
+        "frames": [], "anim_frames": 4,  # walking loops frames 1-4; jumping and running are driven by the states
+        "interval": 0.15, "random_frames": false, "forward": -0.6, "fall_vx": -2.0,
+        "ai": "spaceman",
+        "private": {
+            "frames": ["res://private/spaceman_1.png", "res://private/spaceman_2.png", "res://private/spaceman_3.png",
+                "res://private/spaceman_4.png", "res://private/spaceman_5.png", "res://private/spaceman_6.png",
+                "res://private/spaceman_7.png", "res://private/spaceman_8.png", "res://private/spaceman_9.png",
+                "res://private/spaceman_10.png", "res://private/spaceman_11.png", "res://private/spaceman_12.png"],
+        },
     },
     "bird": {
         "hit": Rect2(0.07, 0.25, 0.73, 0.53), "coins": 3,
@@ -313,7 +331,31 @@ const FRAME_HOLD := 4
 const FRAME_RAISE := 5
 const FRAME_SIT := 7
 const FRAME_EAT := 8
+## The spaceman. Its gravity is far weaker than the squirrel's (Cfg.GRAVITY), so its jumps float.
+const SPACE_GRAVITY := 0.22          # px per tick per tick
+const SPACE_AIR_TICKS := 65.0        # an ordinary jump lasts this long (about 1.1 s, 116 px high)...
+const SPACE_AIR_TICKS_MAX := 85.0    # ...a leap over wide water up to this long (about 200 px high)
+const SPACE_HOP_RISE := 195.0        # the highest platform it can get up onto, above its feet (level 2 from the ground)
+const SPACE_HOP_OVER := 22.0         # a hop onto a platform peaks this far above it
+const SPACE_HOP_IN := 30.0           # ...and aims to come down this far inside it
+const SPACE_LEAP_SPEED := 4.5        # px per tick over the ground that a leap aims for before it lasts longer
+const SPACE_FIRE_AT := 0.35          # share of a jump after which it shoots
+const SPACE_WARN := 0.3              # stops and blinks before running at you
+const SPACE_RUN_SPEED := -1.2        # px per tick over the ground while running (its walk: "forward")
+const SPACE_RUN_FRAME := 0.12        # seconds per running frame
+const SPACE_BURSTS := 2              # running cycles per attack: one bolt in each
+const SPACE_MIN_GAP := 150.0         # it only starts an attack or a jump of its own this far ahead of you
+const SPACE_SHOT_GAP := 60.0         # ...and holds its fire closer than this
+const SPACE_JUMP_FIRST := 4          # frame indexes: the 4 jumping frames, then the 4 running ones
+const SPACE_RUN_FIRST := 8
+const SPACE_RUN_FIRE := 9            # the running frame with the blaster levelled
+## The blaster's muzzle in the frames a bolt can leave from (fractions of the sprite box).
+const SPACE_MUZZLES := {5: Vector2(0.11, 0.28), 6: Vector2(0.07, 0.28), 9: Vector2(0.07, 0.44)}
 const BURROW_SPEED := -2.5
+const SWIM_FORWARD := -1.4     # px per tick through the water: the crocodile is quicker there than ashore
+const SWIM_SINK := 28.0        # how much lower than it walks it floats...
+const SWIM_BOB := 2.0          # ...bobbing this much up and down
+const SWIM_WATERLINE := Cfg.SOIL_Y + WaterHole.SURFACE  # nothing of a swimmer shows below this
 const SURFACE_DISTANCE := 170.0
 const WAVE_AMP := 35.0
 const WAVE_FREQ := 2.4
@@ -366,6 +408,14 @@ var pending_shot := ""     # kind of projectile Game should create this tick
 var virus_t := -1.0        # the virus boss's throw in progress: seconds into it (-1 = not throwing)
 var quake_t := -1.0        # the cyclops's earthquake in progress: seconds into it (-1 = none)
 var _bomb_flown := 0.0     # the alien: px flown since its last bomb
+var _jump_next := false    # the spaceman alternates: a jump, an attack...
+var _leap_ticks := SPACE_AIR_TICKS  # its jump in progress: how long it lasts...
+var _leap_speed := 0.0     # ...and how fast it goes over the ground
+var _bolt_armed := false   # it still has its mid-jump shot
+var _run_frame := -1       # the last running frame shown
+var perch: Plank = null    # the spaceman: the platform it stands on (null: the ground, or in the air)
+var _feet_before := 0.0    # ...and where its feet were a tick ago (to land on what they came down through)
+var swim_depth := 0.0      # a swimmer: 0 ashore ... 1 afloat, clear of the banks
 var _quake_landed := false
 var _virus_released := false
 var pending_sound := ""    # sound cue for Game to play ("warn", "stomp", "dive"...)
@@ -437,6 +487,10 @@ func setup(enemy_kind: String, px: float, py: float) -> void:
         ai_state = "ashes"
     if ai == "bite":
         ai_state = "wait"
+    if ai == "spaceman":
+        ai_state = "walk"
+        ai_timer = randf_range(0.0, 0.25)  # (it is not on screen for long: it acts soon)
+        _jump_next = randf() < 0.5
     _show_frame(0)
 
 
@@ -544,6 +598,8 @@ func update(scroll_speed: float, delta: float, target := Rect2()) -> void:
                 _update_phoenix(scroll_speed, delta)
             "bite":
                 _update_plant(scroll_speed, delta, target)
+            "spaceman":
+                _update_spaceman(scroll_speed, delta, target)
             _:
                 _update_walker(scroll_speed, delta)
                 if ai == "wave":
@@ -790,11 +846,198 @@ func jaws_active() -> bool:
     return ai == "bite" and hittable() and ai_state != "rest"
 
 
+## The spaceman walks in; once on screen it takes turns between a long floating jump and an attack:
+## it stops and blinks, then runs at you firing a bolt each stride. Jumping, it fires one in mid-air.
+## It aims where the squirrel was when the warning started (or when it took off). States: walk ->
+## jump -> walk, walk -> aim -> run -> walk; Game also makes it leap over the water (leap()) and
+## tells it about the platforms (use_platforms()).
+func _update_spaceman(scroll_speed: float, delta: float, target: Rect2) -> void:
+    prev_x = x
+    var ts := Cfg.time_scale
+    var seen := target.size != Vector2.ZERO
+    var gap := _gap_to(target) if seen else -1.0
+    var on_screen := x + w / 2.0 < Cfg.SCREEN_W
+    match ai_state:
+        "walk":
+            x -= scroll_speed
+            x += _forward()
+            _animate(delta)
+            if on_screen:
+                ai_timer -= delta
+            if on_screen and ai_timer <= 0.0 and gap > SPACE_MIN_GAP:
+                if _jump_next:
+                    leap()
+                else:
+                    ai_state = "aim"
+                    ai_timer = 0.0
+                    shoot_aim = target.get_center()
+                    pending_sound = "warn"
+                    _show_frame(SPACE_RUN_FIRE)
+                _jump_next = not _jump_next
+        "aim":
+            x -= scroll_speed
+            ai_timer += delta
+            _blink = BLINK_YELLOW if int(ai_timer * 14.0) % 2 == 0 else Color.WHITE
+            if ai_timer >= SPACE_WARN:
+                ai_state = "run"
+                ai_timer = 0.0
+                _run_frame = 0
+                _show_frame(SPACE_RUN_FIRST)
+        "run":
+            x -= scroll_speed
+            x += SPACE_RUN_SPEED * speed_mult * (1.6 if enraged else 1.0) * ts
+            var step := int(ai_timer / SPACE_RUN_FRAME)
+            ai_timer += delta
+            if step >= SPACE_BURSTS * 4:
+                _walk_again(randf_range(0.4, 0.9))
+            elif step != _run_frame:
+                _run_frame = step
+                _show_frame(SPACE_RUN_FIRST + step % 4)
+                if frame_idx == SPACE_RUN_FIRE and gap > SPACE_SHOT_GAP:
+                    pending_shot = "bolt"
+        "jump":
+            x -= scroll_speed
+            x -= _leap_speed * ts
+            _feet_before = y + h
+            vy += SPACE_GRAVITY * ts
+            y += vy * ts
+            ai_timer += ts  # (in ticks)
+            var u := ai_timer / _leap_ticks
+            var pose := SPACE_JUMP_FIRST + (0 if u < 0.15 else (1 if u < 0.45 else (2 if u < 0.75 else 3)))
+            if frame_idx != pose:
+                _show_frame(pose)
+            if _bolt_armed and seen:
+                if shoot_aim == Vector2.ZERO:
+                    shoot_aim = target.get_center()
+                if u < SPACE_FIRE_AT:
+                    if on_screen:
+                        _blink = BLINK_YELLOW if int(ai_timer / 4.0) % 2 == 0 else Color.WHITE
+                else:
+                    _bolt_armed = false
+                    if on_screen and gap > SPACE_SHOT_GAP:
+                        pending_shot = "bolt"
+            if y >= base_y and vy > 0.0:
+                y = base_y
+                vy = 0.0
+                _walk_again(randf_range(0.4, 0.9))
+    if x + w < 0.0:
+        active = false
+
+
+## The spaceman takes off. `distance`: px of ground it has to clear (0: an ordinary jump).
+func leap(distance := 0.0) -> void:
+    if ai_state == "jump" or defeated:
+        return
+    var ticks := clampf(distance / SPACE_LEAP_SPEED, SPACE_AIR_TICKS, SPACE_AIR_TICKS_MAX)
+    _take_off(ticks, maxf(distance / ticks, _walk_speed()))
+
+
+## A jump that would be back at this height after `ticks`, going `speed` px per tick over the ground.
+func _take_off(ticks: float, speed: float) -> void:
+    ai_state = "jump"
+    ai_timer = 0.0
+    perch = null
+    _feet_before = y + h
+    _leap_ticks = ticks
+    _leap_speed = speed
+    vy = -SPACE_GRAVITY * ticks / 2.0
+    _bolt_armed = true
+    shoot_aim = Vector2.ZERO
+    pending_sound = "pounce"
+    _show_frame(SPACE_JUMP_FIRST)
+
+
+func _walk_speed() -> float:
+    return -cfg["forward"] * speed_mult
+
+
+## Game tells the spaceman about the platforms every tick. They are one-way, as they are for the
+## squirrel: it lands on one its feet come down through, stays while it is under them, drops off its
+## end, and jumps up onto a higher one it can reach ahead.
+func use_platforms(planks: Array) -> void:
+    if defeated:
+        return
+    var foot := rect().get_center().x
+    if ai_state == "jump":
+        if vy <= 0.0:
+            return
+        for pl: Plank in planks:
+            if pl.active and _feet_before <= pl.y + 0.5 and y + h >= pl.y and _is_over(pl, foot):
+                perch = pl
+                y = pl.y - h
+                vy = 0.0
+                _walk_again(randf_range(0.4, 0.9))
+                sync()
+                return
+        return
+    if perch != null:
+        if not is_instance_valid(perch) or not perch.active or not _is_over(perch, foot):
+            _drop_off()
+            return
+        y = perch.y - h
+        sync()
+    if ai_state == "walk":
+        for pl: Plank in planks:
+            if pl.active and _hop_onto(pl):
+                return
+
+
+func _is_over(pl: Plank, foot: float) -> bool:
+    return foot >= pl.x and foot <= pl.x + pl.w
+
+
+## Jump up onto `pl` if it is higher, in reach and ahead (or overhead). True if it took off.
+func _hop_onto(pl: Plank) -> bool:
+    var rise := y + h - pl.y
+    if rise < 20.0 or rise > SPACE_HOP_RISE or x >= Cfg.SCREEN_W:
+        return false
+    var ticks := maxf(SPACE_AIR_TICKS, 2.0 * sqrt(2.0 * (rise + SPACE_HOP_OVER) / SPACE_GRAVITY))
+    var up := SPACE_GRAVITY * ticks / 2.0
+    var landing := (up + sqrt(up * up - 2.0 * SPACE_GRAVITY * rise)) / SPACE_GRAVITY  # ticks until it is down on it
+    var foot := rect().get_center().x
+    var distance := maxf(0.0, foot - (pl.x + pl.w - SPACE_HOP_IN))
+    if distance > SPACE_LEAP_SPEED * landing or foot - _walk_speed() * landing < pl.x + SPACE_HOP_IN / 2.0:
+        return false  # still too far off, or so far along that it would come down beyond it
+    _take_off(ticks, maxf(distance / landing, _walk_speed()))
+    return true
+
+
+## Walked off the end of its platform (or the platform is gone): it floats down.
+func _drop_off() -> void:
+    perch = null
+    ai_state = "jump"
+    _leap_ticks = SPACE_AIR_TICKS
+    ai_timer = _leap_ticks * 0.75  # (already in the coming-down pose)
+    _leap_speed = _walk_speed()
+    _feet_before = y + h
+    vy = 0.0
+    _bolt_armed = false
+    _show_frame(SPACE_JUMP_FIRST + 3)
+
+
+func _walk_again(pause: float) -> void:
+    ai_state = "walk"
+    ai_timer = pause
+    anim_timer = 0.0
+    _show_frame(0)
+
+
+## Where a bolt leaves the spaceman's blaster, in screen pixels.
+func muzzle() -> Vector2:
+    var m: Vector2 = SPACE_MUZZLES.get(frame_idx, SPACE_MUZZLES[SPACE_RUN_FIRE])
+    return Vector2(x + m.x * w, y + m.y * h)
+
+
 func _update_hopper(scroll_speed: float, delta: float) -> void:
     prev_x = x
     var ts := Cfg.time_scale
     _animate(delta)
     x -= scroll_speed
+    if ai_state == "swim":  # (wade() looks after its height)
+        x += SWIM_FORWARD * speed_mult * (1.6 if enraged else 1.0) * ts
+        if x + w < 0.0:
+            active = false
+        return
     x += _forward()
     if ai_state == "air":
         vy += Cfg.GRAVITY * ts
@@ -812,6 +1055,47 @@ func _update_hopper(scroll_speed: float, delta: float) -> void:
             vy = HOP_SPEED
     if x + w < 0.0:
         active = false
+
+
+## Game tells a swimmer (the crocodile) about the water every tick: `depth` is 0 ashore and 1 well
+## away from the banks; `water_ahead` keeps it from leaping, so that it goes in and swims instead of
+## jumping over. One that is already in the air stays so until it comes down.
+func wade(depth: float, water_ahead: bool) -> void:
+    if defeated or ai_state == "air":
+        return
+    if depth <= 0.0:
+        if ai_state == "swim":  # climbs out
+            ai_state = "walk"
+            ai_timer = randf_range(0.4, 1.0)
+            _leave_water()
+            y = base_y
+            sync()
+        elif water_ahead:
+            ai_timer = maxf(ai_timer, 0.2)
+        return
+    if ai_state != "swim":
+        ai_state = "swim"
+        pending_sound = "splat"
+    swim_depth = depth
+    y = base_y + (SWIM_SINK + SWIM_BOB * sin(life * 6.0)) * depth
+    # only what is above the water shows, and only that can be hit (or bite)
+    var shown := clampf((SWIM_WATERLINE - y) / h, 0.0, 1.0)
+    var hb: Rect2 = cfg["hit"]
+    hitbox = Rect2(hb.position.x, hb.position.y, hb.size.x, minf(hb.end.y, shown) - hb.position.y)
+    if sprite != null:
+        sprite.region_enabled = true
+        sprite.region_rect = Rect2(0.0, 0.0, sprite.texture.get_width(), sprite.texture.get_height() * shown)
+    sync()
+    queue_redraw()
+
+
+## The whole of a swimmer shows again (the caller puts it where it belongs).
+func _leave_water() -> void:
+    swim_depth = 0.0
+    hitbox = cfg["hit"]
+    if sprite != null:
+        sprite.region_enabled = false
+    queue_redraw()
 
 
 func _update_boss(scroll_speed: float, delta: float) -> void:
@@ -1025,6 +1309,8 @@ func _update_defeated(scroll_speed: float) -> void:
         if kind == "mole":
             underground = false
             _show_frame(1)
+        if swim_depth > 0.0:
+            _leave_water()
     fall_vy += Cfg.GRAVITY * ts
     y += fall_vy * ts
     x += cfg["fall_vx"] * ts
@@ -1155,14 +1441,62 @@ func _draw_alien() -> void:
     Shot.fill_ellipse(self, Vector2(w * 0.50, h * 0.725), w * 0.44, h * 0.07, Color8(200, 214, 220))
 
 
+## The spaceman without its art: a big glass helmet over a white suit and its tank, the legs as the
+## frame says and the blaster levelled in the frames it shoots from.
+func _draw_spaceman() -> void:
+    var dark := Color8(26, 34, 44)
+    var suit := Color8(222, 222, 226)
+    var teal := Color8(36, 78, 104)
+    var hip := Vector2(w * 0.55, h * 0.72)
+    var feet: Array[Vector2] = [Vector2(w * 0.40, h - 3.0), Vector2(w * 0.72, h - 6.0)]
+    if frame_idx >= SPACE_JUMP_FIRST and frame_idx < SPACE_RUN_FIRST:  # legs apart in the air
+        feet = [Vector2(w * 0.20, h * 0.86), Vector2(w * 0.88, h * 0.86)]
+    elif frame_idx % 4 == 1 or frame_idx % 4 == 3:  # passing stride
+        feet = [Vector2(w * 0.52, h - 3.0), Vector2(w * 0.68, h * 0.86)]
+    elif frame_idx >= SPACE_RUN_FIRST:
+        feet = [Vector2(w * 0.28, h - 5.0), Vector2(w * 0.86, h * 0.84)]
+    for foot in feet:
+        draw_line(hip, foot, dark, 10.0, true)
+        draw_line(hip, foot, suit, 6.0, true)
+        draw_rect(Rect2(foot.x - 8.0, foot.y - 3.0, 13.0, 6.0), teal)
+    Shot.fill_ellipse(self, Vector2(w * 0.74, h * 0.48), w * 0.13, h * 0.15, teal)  # the tank
+    Shot.fill_ellipse(self, Vector2(w * 0.55, h * 0.60), w * 0.18, h * 0.17, dark)
+    Shot.fill_ellipse(self, Vector2(w * 0.55, h * 0.60), w * 0.15, h * 0.15, suit)
+    draw_circle(Vector2(w * 0.50, h * 0.28), h * 0.27, dark)
+    draw_circle(Vector2(w * 0.50, h * 0.28), h * 0.24, Color8(176, 228, 252))
+    draw_circle(Vector2(w * 0.40, h * 0.18), h * 0.07, Color8(226, 246, 255))
+    var grip := Vector2(w * 0.45, h * 0.62)
+    var tip := Vector2(w * 0.38, h * 0.80)  # carried low
+    if SPACE_MUZZLES.has(frame_idx):
+        tip = SPACE_MUZZLES[frame_idx] * Vector2(w, h)
+    elif frame_idx == SPACE_JUMP_FIRST or frame_idx == 0:
+        tip = Vector2(w * 0.12, h * 0.55)
+    draw_line(grip, tip, dark, 9.0, true)
+    draw_line(grip.lerp(tip, 0.35), tip, teal, 5.0, true)
+
+
+## The foam where a swimmer breaks the surface, and the ripples it leaves behind.
+func _draw_wake() -> void:
+    var line := SWIM_WATERLINE - y
+    draw_line(Vector2(w * 0.02, line), Vector2(w * 0.98, line), Color(WaterHole.FOAM, 0.95 * swim_depth), 3.0)
+    for i in 3:
+        var u := fposmod(life * 1.6 + i / 3.0, 1.0)
+        var from := w * (0.95 + 0.45 * u)
+        draw_line(Vector2(from, line - 4.0 * (1.0 - u)), Vector2(from + 11.0, line + 1.0), Color(WaterHole.FOAM, (1.0 - u) * swim_depth), 2.0)
+
+
 func _draw() -> void:
     if sprite == null:
         if ai == "bite":
             _draw_plant()
+        elif ai == "spaceman":
+            _draw_spaceman()
         elif flies():
             _draw_alien()
     if defeated:
         return
+    if swim_depth > 0.0:
+        _draw_wake()
     var hb := Rect2(hitbox.position.x * w, hitbox.position.y * h, hitbox.size.x * w, hitbox.size.y * h)
     if not is_boss and max_hp > 1 and hp < max_hp:  # little health bar once wounded
         var bw := minf(hb.size.x, 46.0)

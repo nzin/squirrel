@@ -15,7 +15,7 @@ func check(cond: bool, msg: String) -> void:
 ## Clear the world and stop all spawning so a test fully controls what is on screen.
 func _quiet(game: Node) -> void:
     game.start_run()
-    for key in ["next_box", "next_tree", "next_skunk", "next_beaver", "next_mole", "next_bird", "next_ptero", "next_croco", "next_life", "next_bee", "next_raccoon", "next_owl", "next_terrain", "next_plant"]:
+    for key in ["next_box", "next_tree", "next_skunk", "next_beaver", "next_mole", "next_bird", "next_ptero", "next_croco", "next_life", "next_bee", "next_raccoon", "next_owl", "next_terrain", "next_plant", "next_spaceman"]:
         game.set(key, 1e9)
 
 
@@ -201,6 +201,428 @@ func _test_alien(game: Node) -> void:
     game.new_game()
 
 
+## Run 15 with one spaceman at `x`, about to act: `jump` says whether its first move is a jump.
+func _spaceman_world(game: Node, x: float, jump: bool) -> Enemy:
+    _water_world(game, 15)
+    var man: Enemy = game._spawn_enemy("spaceman")
+    man.x = x
+    man.prev_x = x
+    man._jump_next = jump
+    man.ai_timer = 0.0
+    man.sync()
+    return man
+
+
+## Step a spaceman world (the squirrel blinking) until the spaceman has fired. Returns the bolt.
+func _first_bolt(game: Node) -> EnemyShot:
+    for i in 200:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+        for es: EnemyShot in game.enemy_shots:
+            if es.kind == "bolt":
+                return es
+    return null
+
+
+## A platform of `kind` and `tier` at `x`.
+func _plank(game: Node, kind: String, tier: int, x: float) -> Plank:
+    var pl := Plank.new()
+    pl.setup(kind, tier, x)
+    game.layers["planks"].add_child(pl)
+    game.planks.append(pl)
+    return pl
+
+
+## Put the spaceman on `pl`, its middle `inside` px from the platform's left end.
+func _perch(man: Enemy, pl: Plank, inside: float) -> void:
+    man.x += pl.x + inside - man.rect().get_center().x
+    man.prev_x = man.x
+    man.y = pl.y - man.h
+    man.perch = pl
+    man.ai_timer = 999.0
+    man.sync()
+
+
+## Step (the squirrel blinking) until the spaceman is on its feet again: on `top` (a y). False if never.
+func _lands_on(game: Node, man: Enemy, top: float) -> bool:
+    var flew := false
+    for i in 120:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+        if man.ai_state == "jump":
+            flew = true
+        elif flew:
+            return absf(man.y + man.h - top) < 0.5
+    return false
+
+
+## The spaceman and the platforms.
+func _test_spaceman_platforms(game: Node) -> void:
+    print("the spaceman on the platforms")
+    for tier: int in [1, 2]:
+        var man := _spaceman_world(game, 680.0, false)
+        man.ai_timer = 999.0
+        var pl := _plank(game, "long", tier, 450.0)
+        var up := _lands_on(game, man, Plank.TOPS[tier])
+        check(up and man.perch == pl, "it jumps up onto a level %d platform ahead and lands on it (feet at y %.0f)" % [tier, man.y + man.h])
+        man.ai_timer = 999.0
+        var inside: float = man.rect().get_center().x - pl.x
+        for i in 20:
+            game.invuln_timer = 1.0
+            _water_frame(game)
+        check(man.perch == pl and absf(man.y + man.h - pl.y) < 0.5 and man.rect().get_center().x - pl.x < inside - 10.0, "...stays up there and walks along it")
+
+    var walker := _spaceman_world(game, 600.0, false)
+    var low := _plank(game, "long", 1, 400.0)
+    _perch(walker, low, 12.0)
+    check(_lands_on(game, walker, Cfg.SOIL_Y) and walker.perch == null, "off the end of a platform it floats down to the ground")
+
+    walker = _spaceman_world(game, 600.0, false)
+    low = _plank(game, "long", 1, 300.0)
+    var high := _plank(game, "long", 2, 500.0)
+    _perch(walker, high, 12.0)
+    check(_lands_on(game, walker, Plank.TOPS[1]) and walker.perch == low, "...or onto the platform below")
+
+    walker = _spaceman_world(game, 600.0, false)
+    low = _plank(game, "long", 1, 450.0)
+    _perch(walker, low, 150.0)
+    _water_frame(game)
+    game._drop(game.planks, low)
+    check(_lands_on(game, walker, Cfg.SOIL_Y), "if its platform goes, it comes down")
+
+    check(walker.get_parent() == game.layers["front"], "it is drawn in front of the clouds (level 2 reaches into them)")
+
+    # it fights from up there
+    walker = _spaceman_world(game, 600.0, false)
+    low = _plank(game, "long", 2, 470.0)
+    _perch(walker, low, 180.0)
+    walker.ai_timer = 0.0
+    var bolt := _first_bolt(game)
+    check(bolt != null and walker.perch == low and walker.ai_state == "run" and bolt.vy > 1.0, "from a platform it shoots down at the squirrel")
+
+    # the lake with its platforms: over the water by way of them
+    _water_world(game, 15)
+    game.spawn_terrain_piece("lake", 450.0)
+    game._clear(game.enemies)
+    var crosser: Enemy = game._spawn_enemy("spaceman")
+    crosser.x = 860.0
+    crosser.prev_x = crosser.x
+    crosser.ai_timer = 999.0
+    var tops: Array[float] = []
+    var wet := 0
+    for i in 130:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+        if not crosser.active or not game.enemies.has(crosser):
+            break
+        crosser.ai_timer = 999.0
+        if crosser.perch != null:
+            if tops.is_empty() or tops[-1] != crosser.perch.y:
+                tops.append(crosser.perch.y)
+        elif crosser.ai_state != "jump" and game.water_at(crosser.rect().get_center().x) != null:
+            wet += 1
+    check(not tops.is_empty() and tops[0] == Plank.TOPS[2] and wet == 0, "at the lake it goes by the platforms, dry (stood at y %s)" % [tops])
+    game.new_game()
+
+
+## The spaceman of run 15, in the mole's place.
+func _test_spaceman(game: Node) -> void:
+    print("the spaceman (run 15)")
+    var cast: Array = Game.kinds_for_run(15)
+    check(cast.has("spaceman") and not cast.has("mole"), "run 15: the spaceman instead of the mole %s" % [cast])
+    check(Game.kinds_for_run(3).has("mole") and Game.kinds_for_run(27).has("mole") and not Game.kinds_for_run(3).has("spaceman") \
+        and not Game.kinds_for_run(13).has("spaceman") and not Game.kinds_for_run(14).has("spaceman"), "elsewhere the mole stays, and no spaceman")
+
+    # walking, with its art and drawn without it
+    for drawn: bool in [false, true]:
+        var walker := _spaceman_world(game, 700.0, false)
+        if drawn:
+            walker.cfg = Enemy.KINDS["spaceman"]
+            if walker.sprite != null:
+                walker.sprite.free()
+                walker.sprite = null
+        walker.ai_timer = 999.0
+        var strides := {}
+        for i in 60:
+            game.invuln_timer = 1.0
+            _water_frame(game)
+            strides[walker.frame_idx] = true
+        var seen_frames: Array = strides.keys()
+        seen_frames.sort()
+        check(seen_frames == [0, 1, 2, 3], "walking loops frames 1-4%s %s" % [" (drawn)" if drawn else "", seen_frames])
+
+    # attacking: stops and blinks, runs, a bolt per stride
+    var man := _spaceman_world(game, 600.0, false)
+    check(man.hp == 5 and man.frame_idx == 0 and absf(man.y + man.h - Cfg.SOIL_Y) < 0.5, "it walks on the ground, as tough as the mole was (%d hp)" % man.hp)
+    var states: Array[String] = []
+    var run_frames := {}
+    var shot_frames: Array[int] = []
+    var known := {}
+    for i in 110:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+        if states.is_empty() or states[-1] != man.ai_state:
+            states.append(man.ai_state)
+        if man.ai_state == "run":
+            run_frames[man.frame_idx] = true
+        for es: EnemyShot in game.enemy_shots:
+            if es.kind == "bolt" and not known.has(es.get_instance_id()):
+                known[es.get_instance_id()] = true
+                shot_frames.append(man.frame_idx)
+    check(states.slice(0, 3) == ["aim", "run", "walk"], "it warns, runs and walks on %s" % [states])
+    check(run_frames.keys() == [8, 9, 10, 11], "running shows frames 9-12 %s" % [run_frames.keys()])
+    check(shot_frames == [9, 9], "...and fires with the blaster levelled, once a stride %s" % [shot_frames])
+
+    # its bolts hurt, can be jumped over and can be shot down
+    man = _spaceman_world(game, 600.0, false)
+    var bolt := _first_bolt(game)
+    game._drop(game.enemies, man)  # (only the bolt from here)
+    game.invuln_timer = 0.0
+    var health: int = game.health
+    for i in 90:
+        _water_frame(game)
+    check(bolt != null and game.health == health - 1, "a bolt hurts a squirrel that stands still")
+    man = _spaceman_world(game, 600.0, false)
+    bolt = _first_bolt(game)
+    game._drop(game.enemies, man)
+    game.invuln_timer = 0.0
+    health = game.health
+    var jumped := false
+    for i in 90:
+        if not jumped and bolt.x - (game.squirrel.x + game.squirrel.w) < 80.0:
+            game.do_jump()
+            jumped = true
+        _water_frame(game)
+    check(jumped and game.health == health and not game.squirrel.game_over, "...and misses one that jumps")
+    man = _spaceman_world(game, 600.0, false)
+    bolt = _first_bolt(game)
+    game._drop(game.enemies, man)
+    game.acorns = 5
+    game.weapon = "acorn"
+    bolt.vx = 0.0
+    bolt.vy = 0.0
+    bolt.x = 300.0
+    bolt.y = game.squirrel.y + 22.0
+    game.do_throw()
+    for i in 40:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+    check(not game.enemy_shots.has(bolt), "an acorn shoots a bolt down")
+
+    # jumping: floaty, with a shot on the way
+    man = _spaceman_world(game, 700.0, true)
+    var air_ticks := 0
+    var highest := 0.0
+    var air_frames := {}
+    var air_bolts := 0
+    var ground_bolts := 0
+    var aimed_down := false
+    known = {}
+    for i in 100:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+        if man.ai_state == "jump":
+            air_ticks += 1
+            air_frames[man.frame_idx] = true
+            highest = maxf(highest, man.base_y - man.y)
+        for es: EnemyShot in game.enemy_shots:
+            if es.kind == "bolt" and not known.has(es.get_instance_id()):
+                known[es.get_instance_id()] = true
+                if man.ai_state == "jump" and man.y < man.base_y - 50.0:
+                    air_bolts += 1
+                    aimed_down = es.vy > 0.5 and es.vx < 0.0
+                else:
+                    ground_bolts += 1
+        if air_ticks > 0 and man.ai_state != "jump":
+            break
+    var squirrel_ticks := 2.0 * -Cfg.JUMP_STRENGTH / Cfg.GRAVITY
+    check(air_ticks > squirrel_ticks * 1.5 and highest > 100.0 and highest < 135.0, "its jump floats: %d ticks in the air (the squirrel's: %d), %.0f px high" % [air_ticks, int(squirrel_ticks), highest])
+    check(air_frames.keys() == [4, 5, 6, 7], "jumping shows frames 5-8 %s" % [air_frames.keys()])
+    check(air_bolts == 1 and ground_bolts == 0 and aimed_down, "it shoots once in mid-air, down at the squirrel")
+    check(absf(man.y - man.base_y) < 0.5 and man.ai_state == "walk", "and lands back on its feet")
+
+    # over the water: a puddle, and the wide lake
+    for piece: Array in [["puddle", 500.0], ["lake", 450.0]]:
+        _water_world(game, 15)
+        game.spawn_terrain_piece(piece[0], piece[1])
+        game._clear(game.enemies)  # (the lake's plant)
+        game._clear(game.planks)   # (the water alone; the platforms come further down)
+        var hole: WaterHole = game.water[0]
+        man = game._spawn_enemy("spaceman")
+        man.x = hole.x + hole.w + 30.0 - man.hit_dx()
+        man.prev_x = man.x
+        man.ai_timer = 999.0  # no move of its own: only the water makes it jump
+        man.sync()
+        var leapt := false
+        var landed := false
+        var wet := false
+        for i in 150:
+            game.invuln_timer = 1.0
+            _water_frame(game)
+            if man.ai_state == "jump":
+                leapt = true
+            elif leapt:
+                landed = true
+                break
+            else:
+                wet = wet or hole.covers(man.rect().get_center().x)
+        check(leapt and landed and not wet and man.rect().end.x <= hole.x + 1.0, "it leaps over the %s (%d px of water) and lands beyond it (%.0f px to spare)" % [piece[0], int(hole.w), hole.x - man.rect().end.x])
+
+    # a few whole runs: it turns up, attacks, jumps, and never stands on water
+    var seen := {}
+    var did := {"jump": 0, "run": 0, "bolt": 0, "over_water": 0, "perched": 0}
+    var wading := 0
+    known = {}
+    for attempt in 4:
+        game.new_game()
+        game.run = 15
+        game.start_run()
+        var before := {}
+        for i in 3300:
+            game.run_time = 0.0
+            game.squirrel.reset()
+            game.squirrel.y = 20.0
+            game.invuln_timer = 1.0
+            game.frame(1.0 / 60.0)
+            for e: Enemy in game.enemies:
+                if e.kind != "spaceman":
+                    continue
+                var id := e.get_instance_id()
+                seen[id] = true
+                if before.get(id, "") != e.ai_state and did.has(e.ai_state):
+                    did[e.ai_state] += 1
+                before[id] = e.ai_state
+                if e.perch != null:
+                    if not known.has(["perch", id, e.perch.get_instance_id()]):
+                        known[["perch", id, e.perch.get_instance_id()]] = true
+                        did["perched"] += 1
+                    continue
+                var under: WaterHole = game.water_at(e.rect().get_center().x)
+                if under != null:
+                    if e.ai_state != "jump":
+                        wading += 1
+                    elif not known.has([id, under.get_instance_id()]):
+                        known[[id, under.get_instance_id()]] = true
+                        did["over_water"] += 1
+            for es: EnemyShot in game.enemy_shots:
+                if es.kind == "bolt" and not known.has(es.get_instance_id()):
+                    known[es.get_instance_id()] = true
+                    did["bolt"] += 1
+    check(seen.size() >= 12 and did["jump"] >= 4 and did["run"] >= 4 and did["bolt"] >= 8 and did["perched"] >= 6, "over 4 runs: %d spacemen, %s" % [seen.size(), did])
+    check(wading == 0, "none ever walks on the water (%d ticks)" % wading)
+    game.new_game()
+
+
+## A crocodile of run `run_number` at `x`, with a puddle of water at `water_x` (< 0: none).
+func _croco_world(game: Node, run_number: int, x: float, water_x: float) -> Enemy:
+    _water_world(game, run_number)
+    if water_x >= 0.0:
+        game.spawn_terrain_piece("puddle", water_x)
+    var croc: Enemy = game._spawn_enemy("croco")
+    croc.x = x
+    croc.prev_x = x
+    croc.sync()
+    return croc
+
+
+## The crocodiles of runs 13-15, in the skunk's place: they swim.
+func _test_swimmer(game: Node) -> void:
+    print("swimming crocodiles (runs 13-15)")
+    for wr in [13, 14, 15]:
+        var cast: Array = Game.kinds_for_run(wr)
+        check(cast.has("croco") and not cast.has("skunk"), "run %d: crocodiles instead of skunks %s" % [wr, cast])
+    check(Game.kinds_for_run(1).has("skunk") and Game.kinds_for_run(25).has("skunk") and not Game.kinds_for_run(25).has("croco"), "elsewhere the skunk stays")
+
+    # into the puddle, across, and out again
+    var croc := _croco_world(game, 13, 720.0, 600.0)  # (done before the water reaches the squirrel)
+    var hole: WaterHole = game.water[0]
+    var swam := 0
+    var deepest := 0.0
+    var shows := 0.0       # lowest point of what shows and can be hit, once afloat
+    var clipped := true
+    var leapt := false
+    var out := false
+    for i in 130:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+        if croc.ai_state == "swim":
+            swam += 1
+            deepest = maxf(deepest, croc.y - croc.base_y)
+            clipped = clipped and croc.sprite.region_enabled
+            if croc.swim_depth >= 1.0:
+                shows = maxf(shows, croc.rect().end.y)
+        elif swam > 0:
+            out = true
+            break
+        leapt = leapt or croc.ai_state == "air"
+    check(swam > 25 and not leapt, "it swims across the puddle instead of leaping over it (%d ticks)" % swam)
+    check(deepest > 24.0 and clipped and absf(shows - Enemy.SWIM_WATERLINE) < 0.5, "afloat it sits low, and nothing shows below the water (%.0f px lower)" % deepest)
+    check(out and absf(croc.y - croc.base_y) < 0.5 and not croc.sprite.region_enabled and croc.hitbox == croc.cfg["hit"] and croc.rect().get_center().x < hole.x + hole.w / 2.0, "it climbs out on the other bank, whole again")
+
+    # an acorn thrown from the ground still hits it in the water
+    croc = _croco_world(game, 13, 320.0, 300.0)
+    _water_frame(game)
+    var hp := croc.hp
+    check(croc.ai_state == "swim" and hp == 6, "one that starts in the water swims at once (%d hp)" % hp)
+    game.acorns = 5
+    game.weapon = "acorn"
+    game.do_throw()
+    for i in 30:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+    check(croc.hp == hp - 1, "an acorn thrown from the ground hits it as it swims")
+    croc = _croco_world(game, 13, 400.0, 380.0)
+    _water_frame(game)
+    game._damage_enemy(croc, croc.hp)
+    _water_frame(game)
+    check(croc.defeated and croc.swim_depth == 0.0 and not croc.sprite.region_enabled, "beaten in the water, it comes out of it as it drops")
+
+    # it can turn up in the water itself, which no other walker does
+    _water_world(game, 13)
+    game.spawn_terrain_piece("puddle", Cfg.SPAWN_X - 20.0)
+    game.next_croco = 0.0
+    game.next_beaver = 0.0
+    game.run_kinds.append("beaver")
+    game._spawn_ground_enemies()
+    var kinds: Array = game.enemies.map(func(e): return e.kind)
+    check(kinds == ["croco"], "a crocodile appears even with water at the edge of the screen, the others wait %s" % [kinds])
+
+    # ashore it still leaps
+    croc = _croco_world(game, 13, 700.0, -1.0)
+    var hopped := false
+    for i in 100:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+        hopped = hopped or croc.ai_state == "air"
+    check(hopped, "away from the water it still leaps")
+
+    # whole runs: they do get in the water, and are never left walking on it
+    var seen := {}
+    var swimmers := {}
+    var walking_on_water := 0
+    for attempt in 4:
+        game.new_game()
+        game.run = 13 + attempt % 3
+        game.start_run()
+        for i in 3300:
+            game.run_time = 0.0
+            game.squirrel.reset()
+            game.squirrel.y = 20.0
+            game.invuln_timer = 1.0
+            game.frame(1.0 / 60.0)
+            for e: Enemy in game.enemies:
+                if e.kind != "croco":
+                    continue
+                seen[e.get_instance_id()] = true
+                if e.ai_state == "swim":
+                    swimmers[e.get_instance_id()] = true
+                elif e.ai_state != "air" and game.water_at(e.rect().get_center().x) != null:
+                    walking_on_water += 1
+    check(seen.size() >= 20 and swimmers.size() >= seen.size() / 4, "over 4 runs: %d crocodiles, %d of them swam" % [seen.size(), swimmers.size()])
+    check(walking_on_water == 0, "none is ever left walking on the water (%d ticks)" % walking_on_water)
+    game.new_game()
+
+
 ## Runs 13-15: water holes, platforms and the crocodile.
 func _test_water(game: Node) -> void:
     var dt := 1.0 / 60.0
@@ -211,7 +633,7 @@ func _test_water(game: Node) -> void:
         game.new_game()
         game.run = wr
         game.start_run()
-        var saw := {"water": false, "t1": false, "t2": false, "tree": false, "box": false, "skunk": false}
+        var saw := {"water": false, "t1": false, "t2": false, "tree": false, "box": false, "skunk": false, "croco": false}
         var rows := {}
         var clash := 0
         var dry_spawns := true
@@ -229,7 +651,8 @@ func _test_water(game: Node) -> void:
                 saw["t%d" % pl.tier] = true
             saw["tree"] = saw["tree"] or not game.trees.is_empty()
             saw["box"] = saw["box"] or not game.boxes.is_empty()
-            saw["skunk"] = saw["skunk"] or game.enemies.any(func(e): return e.kind == "skunk")
+            for k: String in ["skunk", "croco"]:
+                saw[k] = saw[k] or game.enemies.any(func(e): return e.kind == k)
             for b in game.boxes:
                 for pl in game.planks:
                     if b.x < pl.x + pl.w and b.x + b.w > pl.x:
@@ -237,12 +660,12 @@ func _test_water(game: Node) -> void:
             for e in game.enemies:
                 if not known.has(e.get_instance_id()):
                     known[e.get_instance_id()] = true
-                    if not e.air and game.water_at(e.rect().get_center().x) != null:
+                    if not e.air and e.kind != "croco" and game.water_at(e.rect().get_center().x) != null:  # (it swims)
                         dry_spawns = false
         if Game.is_water_run(wr):
             check(saw["water"] and saw["t1"] and saw["t2"], "run %d has water holes and platforms on both levels" % wr)
             check(rows.keys() == [Cfg.WATER_CLOUD_ROW], "run %d has a single cloud row %s" % [wr, rows.keys()])
-            check(not saw["tree"] and saw["box"] and saw["skunk"], "run %d has no trees, but still its boxes and skunks" % wr)
+            check(not saw["tree"] and saw["box"] and saw["croco"] and not saw["skunk"], "run %d has no trees and no skunks, but its boxes and crocodiles" % wr)
             check(clash == 0 and dry_spawns, "run %d: no box in the way of the platforms, nobody appears in the water (%d clashes)" % [wr, clash])
         else:
             check(not saw["water"] and not saw["t1"] and not saw["t2"] and saw["tree"], "run %d has plain ground and its trees" % wr)
@@ -1742,7 +2165,11 @@ func _initialize() -> void:
         opk_again.erase("phoenix")  # (the night runs 10-12 add the phoenix, tested below)
         opk_again.erase("snake")  # (and runs 11-12 the snake)
         opk_again.sort()
-        check(opk_again == opk_want, "run %d starts a new cycle, like run %d" % [r + 12, r])
+        var opk_twin: Array = opk_want.duplicate()
+        if Game.is_water_run(r + 12):  # by the water: the crocodile for the skunk, the spaceman for the mole
+            opk_twin = opk_twin.map(func(k): return Game.WATER_KIND_SWAP.get(k, k))
+            opk_twin.sort()
+        check(opk_again == opk_twin, "run %d starts a new cycle, like run %d %s" % [r + 12, r, opk_twin])
     check(Game.kinds_for_run(1, opk_all_avail).has("bird") and not Game.kinds_for_run(1, opk_all_avail).has("ptero") and Game.kinds_for_run(2, opk_all_avail).has("ptero"), "bird in every run, pterodactyl from run 2")
     var opk_fb7: Array = Game.kinds_for_run(7, opk_none_avail)
     var opk_fb9: Array = Game.kinds_for_run(9, opk_none_avail)
@@ -1772,7 +2199,7 @@ func _initialize() -> void:
         check(night_again == night_first and Game.is_night(nr2 + 12) and Game.is_night(nr2 + 24), "run %d is a night run again, with the cast of run %d" % [nr2 + 12, nr2])
     check(Game.cycle_run(1) == 1 and Game.cycle_run(12) == 12 and Game.cycle_run(13) == 1 and Game.cycle_run(24) == 12 and Game.cycle_run(25) == 1, "the content cycles every 12 runs")
     check(not Game.is_night(13) and not Game.is_night(21) and Game.is_night(22) and Game.is_night(24) and not Game.is_night(25), "runs 22-24 are night runs, 13-21 and 25 daylight")
-    check(Game.kinds_for_run(13, opk_all_avail).size() == 2 and Game.kinds_for_run(13, opk_all_avail).has("skunk") and not Game.kinds_for_run(13, opk_all_avail).has("ptero"), "run 13 is like run 1: bird and skunk")
+    check(Game.kinds_for_run(13, opk_all_avail).size() == 2 and Game.kinds_for_run(13, opk_all_avail).has("croco") and not Game.kinds_for_run(13, opk_all_avail).has("ptero"), "run 13 is like run 1: the bird, and the crocodile for its skunk")
 
     print("phoenix")
     var phx_art := Enemy.is_available("phoenix")
@@ -2672,6 +3099,9 @@ func _initialize() -> void:
 
     _test_water(game)
     _test_alien(game)
+    _test_spaceman(game)
+    _test_spaceman_platforms(game)
+    _test_swimmer(game)
 
     DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.save_path))
     print("")
