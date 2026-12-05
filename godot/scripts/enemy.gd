@@ -81,6 +81,24 @@ const KINDS := {
                 "res://private/spaceman_10.png", "res://private/spaceman_11.png", "res://private/spaceman_12.png"],
         },
     },
+    # The space tank (moon runs; see _update_tank): it drives in, stops, raises its spiked lid, fires a
+    # small fireball level along the ground, packs up and drives on. Frames 1-3: driving, 4-7: getting
+    # ready, 8-10: firing, 11-13: packing up. Its art is licensed and local-only
+    # (godot/private/space_tank_1..13.png, boxes printed by tools/make_space_tank_art.py); without it
+    # the tank is drawn. "hit_open": while its lid is up.
+    "space_tank": {
+        "hit": Rect2(0.19, 0.38, 0.70, 0.62), "hit_open": Rect2(0.19, 0.04, 0.66, 0.96), "coins": 10,
+        "w": 132.0, "h": 92.0, "air": false, "hp": 3,
+        "frames": [], "anim_frames": 3,  # driving loops frames 1-3; the rest is driven by the states
+        "interval": 0.12, "random_frames": false, "forward": -0.8, "fall_vx": -2.0,
+        "ai": "tank",
+        "private": {
+            "frames": ["res://private/space_tank_1.png", "res://private/space_tank_2.png", "res://private/space_tank_3.png",
+                "res://private/space_tank_4.png", "res://private/space_tank_5.png", "res://private/space_tank_6.png", "res://private/space_tank_7.png",
+                "res://private/space_tank_8.png", "res://private/space_tank_9.png", "res://private/space_tank_10.png",
+                "res://private/space_tank_11.png", "res://private/space_tank_12.png", "res://private/space_tank_13.png"],
+        },
+    },
     "bird": {
         "hit": Rect2(0.07, 0.25, 0.73, 0.53), "coins": 3,
         "w": 60.0, "h": 60.0, "air": true, "hp": 1,
@@ -247,6 +265,22 @@ const KINDS := {
                 "res://private/alien_4.png", "res://private/alien_5.png", "res://private/alien_6.png"],
         },
     },
+    # The boss of run 18, on the moon: a rock golem that slams the ground (a leap, then a wave to jump)
+    # and throws boulders. Licensed, local-only art (godot/private/golem_1..11.png: 3 walking, 4 of the
+    # slam, 4 of the throw, see CREDITS.md); without it a giant croco takes its place.
+    "boss_golem": {
+        "hit": Rect2(0.07, 0.42, 0.86, 0.57), "coins": 90, "boss": true, "golem": true,
+        "w": 230.0, "h": 136.0, "air": false, "hp": 30,
+        "frames": ["croco1.png", "croco2.png", "croco3.png"],
+        "interval": 0.5, "random_frames": false, "forward": 0.0, "fall_vx": -1.0,
+        "private": {
+            "frames": ["res://private/golem_1.png", "res://private/golem_2.png", "res://private/golem_3.png",
+                "res://private/golem_4.png", "res://private/golem_5.png", "res://private/golem_6.png", "res://private/golem_7.png",
+                "res://private/golem_8.png", "res://private/golem_9.png", "res://private/golem_10.png", "res://private/golem_11.png"],
+            "anim_frames": 3, "interval": 0.2,
+            "w": 248.0, "h": 210.0, "hit": Rect2(0.30, 0.22, 0.56, 0.76),
+        },
+    },
     "boss_virus": {
         "hit": Rect2(0.04, 0.53, 0.84, 0.47), "coins": 80, "boss": true, "lobs_virus": true,
         "w": 210.0, "h": 166.0, "air": false, "hp": 27,
@@ -265,13 +299,28 @@ const KINDS := {
     },
 }
 
+## The space tank: how far ahead of the squirrel (px between their fronts) it may stop to shoot, and
+## its three sequences (art frame indexes, 0-based, and seconds per pose). The fireball leaves as the
+## second firing pose (the blast) starts.
+const TANK_MIN_GAP := 420.0
+const TANK_MAX_GAP := 620.0
+const TANK_READY := [3, 4, 5, 6]
+const TANK_FIRE := [7, 8, 9]
+const TANK_PACK := [10, 11, 12]
+const TANK_READY_POSE := 0.18
+const TANK_FIRE_POSE := 0.2
+const TANK_PACK_POSE := 0.18
+## The cannon's mouth as it fires, as fractions of its picture (printed by tools/make_space_tank_art.py).
+const TANK_MUZZLE := Vector2(0.221, 0.502)
+
 const DEFEAT_HOP_HEIGHT := 20.0
 
 # One boss every 3rd run, cycling through BOSSES (runs 3, 6, 9, 12, then over again, tougher), except
 # where SPECIAL_BOSSES puts another one.
 const BOSSES: Array[String] = ["boss_beaver", "boss_boar", "boss_virus", "boss_cyclop"]
-## Bosses that take the place of the cycle's one at a given tier (0-based): the alien ends run 15.
-const SPECIAL_BOSSES := {4: "boss_alien"}
+## Bosses that take the place of the cycle's one at a given tier (0-based): the alien ends run 15, the
+## rock golem run 18.
+const SPECIAL_BOSSES := {4: "boss_alien", 5: "boss_golem"}
 const BOSS_STOP_MARGIN := 40.0
 const BOSS_IDLE_TIME := 2.0
 const BOSS_WARN_TIME := 0.8
@@ -288,6 +337,23 @@ const CYCLOP_QUAKE_ENDS := [0.45, 0.75, 1.0, 1.25, 1.55, 2.0]
 const CYCLOP_QUAKE_FIRST := 14
 const CYCLOP_QUAKE_LAND := 1.25
 const CYCLOP_QUAKE_GAP := 1.8       # seconds between two earthquakes while it stands (x0.7 enraged)
+## The rock golem's two attacks (art frame indexes, 0-based, and the seconds into the attack when each
+## of its 4 poses ends). Throw: hand to the chin, arm raised with the boulder, letting go (it leaves as
+## this pose starts), follow-through. Slam: fists up, roar, the leap, the landing (the wave leaves).
+const GOLEM_THROW_FIRST := 7
+const GOLEM_THROW_ENDS := [0.45, 0.85, 1.1, 1.55]
+const GOLEM_THROW_RELEASE := 0.85
+const GOLEM_SLAM_FIRST := 3
+const GOLEM_SLAM_ENDS := [0.45, 0.8, 1.7, 2.3]
+const GOLEM_LEAP_FROM := 0.8
+const GOLEM_LEAP_TO := 1.7
+const GOLEM_LEAP_HEIGHT := 120.0
+const GOLEM_GAP := 0.7          # seconds between two attacks while it stands (x0.7 enraged)
+const GOLEM_ATTACKS := 2        # a throw, then a slam, before it charges
+## Where the golem holds the boulder (raised fist) and lets it go, as fractions of its picture
+## (printed by tools/make_golem_art.py).
+const GOLEM_HOLD := Vector2(0.744, 0.073)
+const GOLEM_RELEASE := Vector2(0.120, 0.688)
 const VIRUS_RELEASE_AT := 0.8
 const VIRUS_THROW_GAP := 1.7    # seconds between two throws while it stands (x0.7 when enraged)
 const BOSS_CHARGE_SPEED := 7.0
@@ -416,6 +482,10 @@ var shoot_aim := Vector2.ZERO  # where the squirrel was when the throw started (
 var pending_shot := ""     # kind of projectile Game should create this tick
 var virus_t := -1.0        # the virus boss's throw in progress: seconds into it (-1 = not throwing)
 var quake_t := -1.0        # the cyclops's earthquake in progress: seconds into it (-1 = none)
+var golem_t := -1.0        # the rock golem's attack in progress: seconds into it (-1 = none)
+var golem_slam := false    # ...whether it is a slam (else a throw)
+var _golem_attacks := 0    # how many it made since it stopped
+var _golem_done := false   # the attack in progress has sent its boulder or wave
 var _bomb_flown := 0.0     # the alien: px flown since its last bomb
 var _jump_next := false    # the spaceman alternates: a jump, an attack...
 var _leap_ticks := SPACE_AIR_TICKS  # its jump in progress: how long it lasts...
@@ -492,6 +562,9 @@ func setup(enemy_kind: String, px: float, py: float) -> void:
         ai_timer = randf_range(0.6, 1.4)
     if ai == "throw":
         ai_timer = randf_range(0.5, 1.2)  # a short walk before the first throw
+    if ai == "tank":
+        ai_state = "drive"
+        ai_timer = randf_range(0.0, 0.25)  # (it stops soon after it shows up)
     if ai == "phoenix":
         ai_state = "ashes"
     if ai == "bite":
@@ -609,6 +682,8 @@ func update(scroll_speed: float, delta: float, target := Rect2()) -> void:
                 _update_plant(scroll_speed, delta, target)
             "spaceman":
                 _update_spaceman(scroll_speed, delta, target)
+            "tank":
+                _update_tank(scroll_speed, delta, target)
             _:
                 _update_walker(scroll_speed, delta)
                 if ai == "wave":
@@ -1113,7 +1188,8 @@ func _update_boss(scroll_speed: float, delta: float) -> void:
     var quakes: bool = cfg.get("quakes", false)
     var posing := quakes and (quake_t >= 0.0 or boss_state == "warn" or boss_state == "charge"
         or (boss_state == "enter" and boss_timer < 0.45 and x > Cfg.SCREEN_W - 40.0))  # (its own poses)
-    if virus_t < 0.0 and not posing:  # (a throw plays its own poses)
+    var golem: bool = cfg.get("golem", false)
+    if virus_t < 0.0 and golem_t < 0.0 and not posing:  # (a throw plays its own poses)
         _animate(delta)
     var lobs: bool = cfg.get("lobs_virus", false)
     var idle_time := BOSS_IDLE_TIME * (0.5 if enraged else 1.0) * (1.7 if (lobs or quakes) else 1.0)
@@ -1126,18 +1202,24 @@ func _update_boss(scroll_speed: float, delta: float) -> void:
             if x <= Cfg.SCREEN_W - w - BOSS_STOP_MARGIN:
                 boss_state = "idle"
                 boss_timer = 0.0
-                shoot_cd = 0.4 if quakes else (0.2 if lobs else 1.0)
+                shoot_cd = 0.4 if (quakes or golem) else (0.2 if lobs else 1.0)
+                _golem_attacks = 0
         "idle":
             boss_timer += delta
             shoot_cd -= delta
-            if quakes:  # stomps the ground (a pose sequence): a wave to jump over, instead of spitting fire
+            if golem:  # throws a boulder, then slams the ground (pose sequences)
+                _update_golem(delta)
+            elif quakes:  # stomps the ground (a pose sequence): a wave to jump over, instead of spitting fire
                 _update_quake(delta)
             elif lobs:  # lobs viruses with its tail (a pose sequence), instead of spitting fire
                 _update_virus_throw(delta)
             elif shoot_cd <= 0.0:  # spits a fireball at the squirrel
                 pending_shot = "fire"
                 shoot_cd = 1.2 if enraged else 2.0
-            if boss_timer >= idle_time and virus_t < 0.0 and quake_t < 0.0:  # (never cut a throw short)
+            var stood := boss_timer >= idle_time and virus_t < 0.0 and quake_t < 0.0  # (never cut a throw short)
+            if golem:  # it stands until both its attacks are done
+                stood = _golem_attacks >= GOLEM_ATTACKS and golem_t < 0.0 and shoot_cd <= 0.0
+            if stood:
                 boss_state = "warn"
                 boss_timer = 0.0
                 pending_sound = "warn"
@@ -1260,6 +1342,50 @@ func _update_quake(delta: float) -> void:
         _show_frame(CYCLOP_QUAKE_FIRST + i)
 
 
+## One tick of the rock golem's attacks: when the cooldown is over it throws a boulder, then slams the
+## ground, each a sequence of 4 poses (the first one blinks yellow as the warning).
+func _update_golem(delta: float) -> void:
+    if golem_t < 0.0:
+        if shoot_cd > 0.0 or _golem_attacks >= GOLEM_ATTACKS:
+            return
+        golem_t = 0.0
+        golem_slam = _golem_attacks % 2 == 1
+        _golem_done = false
+        base_y = y
+        pending_sound = "warn"
+    golem_t += delta
+    var ends: Array = GOLEM_SLAM_ENDS if golem_slam else GOLEM_THROW_ENDS
+    var i := 0
+    while i < ends.size() and golem_t >= ends[i]:
+        i += 1
+    if golem_slam:  # the leap: up and down again in its third pose
+        var u := clampf((golem_t - GOLEM_LEAP_FROM) / (GOLEM_LEAP_TO - GOLEM_LEAP_FROM), 0.0, 1.0)
+        y = base_y - GOLEM_LEAP_HEIGHT * 4.0 * u * (1.0 - u)
+    if not _golem_done and golem_t >= (GOLEM_LEAP_TO if golem_slam else GOLEM_THROW_RELEASE):
+        _golem_done = true
+        pending_shot = "moonquake" if golem_slam else "rock"
+        if golem_slam:
+            pending_sound = "boom"
+    if i >= ends.size():  # over: back to walking
+        golem_t = -1.0
+        _golem_attacks += 1
+        shoot_cd = GOLEM_GAP * (0.7 if enraged else 1.0)
+        _blink = Color.WHITE
+        _show_frame(0)
+        queue_redraw()
+        return
+    _blink = BLINK_YELLOW if i < 1 and int(golem_t * 14.0) % 2 == 0 else Color.WHITE
+    var first := GOLEM_SLAM_FIRST if golem_slam else GOLEM_THROW_FIRST
+    if cfg["frames"].size() > first + i:  # (the stand-in art has no poses)
+        _show_frame(first + i)
+    queue_redraw()
+
+
+## The golem has a boulder in its raised fist (until it lets go).
+func holds_rock() -> bool:
+    return golem_t >= GOLEM_THROW_ENDS[0] and not golem_slam and not _golem_done and not defeated
+
+
 ## One tick of the virus boss's throw: starts when the cooldown is over, plays frames 5-9 of its
 ## art (the first ones blink yellow as the warning), and sends the virus when the tail lets go.
 func _update_virus_throw(delta: float) -> void:
@@ -1285,6 +1411,64 @@ func _update_virus_throw(delta: float) -> void:
     _blink = BLINK_YELLOW if i < 2 and int(virus_t * 14.0) % 2 == 0 else Color.WHITE
     if cfg["frames"].size() > VIRUS_FIRST_FRAME + i:  # (the stand-in art has no throwing poses)
         _show_frame(VIRUS_FIRST_FRAME + i)
+
+
+## The space tank drives toward the squirrel; far enough ahead of it, it stops (the ground still
+## carries it), gets its cannon out while blinking yellow (the warning), fires, and packs up again.
+func _update_tank(scroll_speed: float, delta: float, target: Rect2) -> void:
+    prev_x = x
+    x -= scroll_speed
+    ai_timer += -delta if ai_state == "drive" else delta  # driving: a countdown; else time in the sequence
+    match ai_state:
+        "drive":
+            x += _forward()
+            _animate(delta)
+            var gap := _gap_to(target)
+            if ai_timer <= 0.0 and target.size != Vector2.ZERO and gap > TANK_MIN_GAP and gap < TANK_MAX_GAP and x < Cfg.SCREEN_W - w:
+                _tank_to("ready")
+                pending_sound = "warn"
+        "ready":
+            _blink = BLINK_YELLOW if int(ai_timer * 14.0) % 2 == 0 else Color.WHITE
+            if _tank_pose(TANK_READY, TANK_READY_POSE):
+                _tank_to("fire")
+        "fire":
+            var before := frame_idx
+            if _tank_pose(TANK_FIRE, TANK_FIRE_POSE):
+                _tank_to("pack")
+            elif frame_idx == TANK_FIRE[1] and before != TANK_FIRE[1]:
+                pending_shot = "cannon"
+        "pack":
+            if _tank_pose(TANK_PACK, TANK_PACK_POSE):
+                ai_state = "drive"
+                ai_timer = randf_range(1.0, 1.8) / (1.5 if enraged else 1.0)
+                anim_timer = 0.0
+                _show_frame(0)
+    if x + w < 0.0:
+        active = false
+
+
+func _tank_to(state: String) -> void:
+    ai_state = state
+    ai_timer = 0.0
+    var first: int = {"ready": TANK_READY, "fire": TANK_FIRE, "pack": TANK_PACK}[state][0]
+    _tank_frame(first)
+
+
+## Shows the pose of `frames` the sequence has reached; true once it is over.
+func _tank_pose(frames: Array, per_pose: float) -> bool:
+    var i := int(ai_timer / per_pose)
+    if i >= frames.size():
+        return true
+    if frame_idx != frames[i]:
+        _tank_frame(frames[i])
+    return false
+
+
+## Show art frame `i`; its box is the tall one while the lid is up (not in the first and last poses).
+func _tank_frame(i: int) -> void:
+    hitbox = cfg["hit_open"] if i > TANK_READY[0] and i < TANK_PACK[1] else cfg["hit"]
+    _show_frame(i)
+    queue_redraw()
 
 
 func _update_mole(scroll_speed: float, delta: float, target: Rect2) -> void:
@@ -1484,6 +1668,40 @@ func _draw_spaceman() -> void:
     draw_line(grip.lerp(tip, 0.35), tip, teal, 5.0, true)
 
 
+## The space tank without its art: blue tracks, a red hull, its spiked lid (up when the frame says
+## so) and the cannon under it.
+func _draw_tank() -> void:
+    var dark := Color8(20, 18, 32)
+    var red := Color8(212, 52, 40)
+    var blue := Color8(70, 74, 140)
+    var lift: float = [0.0, 0.0, 0.0, 0.1, 0.25, 0.34, 0.34, 0.34, 0.34, 0.34, 0.25, 0.1, 0.0][frame_idx]
+    var hull := Rect2(w * 0.28, h * 0.55, w * 0.52, h * 0.34)
+    draw_rect(hull, red)
+    draw_rect(hull, dark, false, 3.0)
+    if lift > 0.1:  # the cannon
+        var reach: float = {5: 0.06, 6: 0.14, 7: 0.06, 8: 0.16, 9: 0.15, 10: 0.04}.get(frame_idx, 0.0)
+        var mouth := Vector2(w * (0.34 - reach), h * TANK_MUZZLE.y)
+        draw_line(Vector2(w * 0.5, mouth.y), mouth, dark, 20.0)
+        draw_line(Vector2(w * 0.5, mouth.y), mouth, Color8(60, 130, 240), 13.0)
+        draw_circle(mouth, 6.0, dark)
+        if frame_idx == TANK_FIRE[1] or frame_idx == TANK_FIRE[2]:
+            draw_arc(mouth - Vector2(9.0, 0.0), 14.0, 0.0, TAU, 20, Color8(120, 240, 255), 4.0, true)
+    var top := h * (0.40 - lift)
+    var lid := PackedVector2Array([Vector2(w * 0.24, top + h * 0.24), Vector2(w * 0.38, top), Vector2(w * 0.70, top), Vector2(w * 0.58, top + h * 0.24)])
+    draw_colored_polygon(lid, red)
+    lid.append(lid[0])
+    draw_polyline(lid, dark, 3.0, true)
+    for spot: Vector2 in [Vector2(0.34, 0.14), Vector2(0.52, 0.03), Vector2(0.46, 0.17)]:
+        var at := Vector2(w * spot.x, top + h * spot.y)
+        draw_colored_polygon(PackedVector2Array([at + Vector2(-13.0, -8.0), at + Vector2(6.0, -4.0), at + Vector2(1.0, 9.0)]), Color8(250, 232, 190))
+    for track: Rect2 in [Rect2(w * 0.19, h * 0.74, w * 0.30, h * 0.26), Rect2(w * 0.44, h * 0.66, w * 0.42, h * 0.34)]:
+        var r := track.size.y / 2.0
+        draw_line(Vector2(track.position.x + r, track.get_center().y), Vector2(track.end.x - r, track.get_center().y), blue, track.size.y)
+        for cx: float in [track.position.x + r, track.end.x - r]:
+            draw_circle(Vector2(cx, track.get_center().y), r, blue)
+            draw_circle(Vector2(cx, track.get_center().y), r * 0.45, dark)
+
+
 ## The foam where a swimmer breaks the surface, and the ripples it leaves behind.
 func _draw_wake() -> void:
     var line := SWIM_WATERLINE - y
@@ -1500,10 +1718,18 @@ func _draw() -> void:
             _draw_plant()
         elif ai == "spaceman":
             _draw_spaceman()
+        elif ai == "tank":
+            _draw_tank()
         elif flies():
             _draw_alien()
     if defeated:
         return
+    if holds_rock():  # (behind the sprite: it rests on the fist, which covers its underside)
+        var at := GOLEM_HOLD * Vector2(w, h)
+        var size := Vector2(EnemyShot.SPECS["rock"]["w"], EnemyShot.SPECS["rock"]["h"])
+        draw_set_transform(at - size / 2.0 - Vector2(0.0, 30.0))
+        EnemyShot.draw_rock(self, size.x, size.y)
+        draw_set_transform(Vector2.ZERO)
     if swim_depth > 0.0:
         _draw_wake()
     var hb := Rect2(hitbox.position.x * w, hitbox.position.y * h, hitbox.size.x * w, hitbox.size.y * h)

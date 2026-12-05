@@ -55,6 +55,7 @@ const SKUNK_SPAWN_DISTANCE := 2000
 const BEAVER_SPAWN_DISTANCE := 1700
 const MOLE_SPAWN_DISTANCE := 1800
 const SPACEMAN_SPAWN_DISTANCE := 1800
+const TANK_SPAWN_DISTANCE := 2200
 const SPACEMAN_WATER_AHEAD := 40.0  # the spaceman takes off this far before a water hole
 const CROCO_NO_LEAP_AHEAD := 190.0  # a crocodile doesn't leap with water this close ahead: it swims it
 const CROCO_BANK := 22.0            # px from a bank over which a crocodile sinks in (or climbs out)
@@ -134,7 +135,7 @@ const RUN_KINDS := [
 const NIGHT_KINDS := {10: ["skunk"], 11: ["beaver"], 12: ["beaver"]}
 const RUN_KIND_FALLBACK := {"owl": "ptero", "bee": "beaver", "raccoon": "croco"}
 const WATER_KIND_SWAP := {"mole": "spaceman", "skunk": "croco"}  # who takes whose place in the water runs
-const MOON_KIND_SWAP := {"mole": "spaceman", "skunk": "space_skunk"}  # ...and on the moon
+const MOON_KIND_SWAP := {"mole": "spaceman", "skunk": "space_skunk", "croco": "space_tank"}  # ...and on the moon
 
 const LAYERS := ["water", "torches", "trees", "planks", "ground", "air", "lit", "clouds", "front", "rainbow", "boxes", "popups", "player", "shots"]
 
@@ -172,7 +173,7 @@ var announce_timer := 0.0
 
 var next_box := 200.0
 var next_tree := 500.0
-var shake := 0.0              # seconds of screen shake left (the cyclops's earthquake)
+var shake := 0.0              # seconds of screen shake left (an earthquake: cyclops, rock golem)
 var next_torch := 300.0
 var next_phoenix := 1500.0
 var next_snake := 1200.0
@@ -180,6 +181,7 @@ var next_skunk := 1000.0
 var next_beaver := 1000.0
 var next_mole := 1200.0
 var next_spaceman := 1200.0
+var next_tank := 1600.0
 var next_croco := 1500.0
 var next_plant := 900.0
 var next_bee := 1400.0
@@ -347,6 +349,8 @@ static func kinds_for_run(run_number: int, available := Callable()) -> Array[Str
         if not out.has(kind):
             out.append(kind)
     if Game.is_moon_run(run_number):  # nothing flies up there: no bird, pterodactyl, owl or bee
+        if not out.has("space_tank"):  # ...and the space tank is in all of them
+            out.append("space_tank")
         return out.filter(func(k: String) -> bool: return not Enemy.KINDS[k]["air"])
     return out
 
@@ -407,6 +411,7 @@ func start_run() -> void:
     next_beaver = 1000.0
     next_mole = 1200.0
     next_spaceman = 1200.0
+    next_tank = 1600.0
     next_croco = 1000.0 if Game.is_water_run(run) else 1500.0  # (by the water: the skunk's turn)
     next_plant = 900.0
     next_bee = 1400.0
@@ -1670,6 +1675,9 @@ func _spawn_ground_enemies() -> void:
     if run_kinds.has("spaceman") and scroll_offset >= next_spaceman:
         _spawn_enemy("spaceman")
         next_spaceman = scroll_offset + _gap(SPACEMAN_SPAWN_DISTANCE, 1000)
+    if run_kinds.has("space_tank") and scroll_offset >= next_tank:
+        _spawn_enemy("space_tank")
+        next_tank = scroll_offset + _gap(TANK_SPAWN_DISTANCE, 1000)
 
 
 func _spawn_birds() -> void:
@@ -1807,6 +1815,16 @@ func _fire_enemy_shot(e: Enemy, kind: String) -> void:
             var beak := Vector2(e.x + e.w * 0.14, e.y + e.h * 0.34)
             var aim_at: Vector2 = e.shoot_aim if e.shoot_aim != Vector2.ZERO else squirrel.rect().get_center()
             es = EnemyShot.create("fireball", beak.x, beak.y, (aim_at - beak).normalized())
+        "moonquake":  # the rock golem lands: the same wave, of moon rock, from under its front
+            es = EnemyShot.create("moonquake", r.position.x + 20.0, Cfg.SOIL_Y - 18.0)
+            shake = SHAKE_TIME
+        "rock":  # leaves the golem's outstretched hand toward where the squirrel is
+            var sqr := squirrel.rect()
+            var hand := Vector2(e.x, e.y) + Enemy.GOLEM_RELEASE * Vector2(e.w, e.h)
+            es = EnemyShot.create("rock", hand.x, hand.y, Vector2(sqr.get_center().x, sqr.end.y - 16.0))
+        "cannon":  # out of the tank's mouth (a touch under its middle: low enough to catch the squirrel)
+            var mouth := Vector2(e.x, e.y) + Enemy.TANK_MUZZLE * Vector2(e.w, e.h)
+            es = EnemyShot.create("cannon", mouth.x, mouth.y + 6.0)
         "virus":  # the boss's tail lets go of it (top-left of its art): it comes down on the squirrel
             var sqr := squirrel.rect()
             es = EnemyShot.create("virus", e.x + e.w * 0.3, e.y + e.h * 0.1, Vector2(sqr.get_center().x, sqr.end.y - 16.0))
@@ -1827,9 +1845,9 @@ func _fire_enemy_shot(e: Enemy, kind: String) -> void:
     match kind:
         "gas":
             audio.sfx("hiss")
-        "fire", "fireball":
+        "fire", "fireball", "cannon":
             audio.sfx("fireball")
-        "virus":
+        "virus", "rock":
             audio.sfx("throw_pinecone")
         "bolt":
             audio.sfx("throw_harpoon", 0.1, -2.0)

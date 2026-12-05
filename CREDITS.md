@@ -89,7 +89,9 @@ without it.
 | `private/alien_1..6.png` | the alien boss of run 15: a big-headed alien in a domed flying machine, 3 frames flying and 3 dropping bombs (made by `tools/make_alien_art.py` from 6 source images kept in `misc/alien/`) | a drawn flying machine |
 | `private/spaceman_1..12.png` | the spaceman of run 15: a spaceman with a big glass helmet and a blaster, 4 frames walking, 4 jumping, 4 running and shooting (made by `tools/make_spaceman_art.py` from 12 source images kept in `misc/spaceman/`) | a drawn spaceman |
 | `private/moon_sky.png`, `private/moon_surface.png` | the looping moon background of runs 16-18: a slow starry sky with planets, and the cratered ground (made by `tools/make_moon_art.py` from the source picture kept in `misc/moon/`) | a plainer drawn moon |
-| `private/boar_1..3.png` | the second boss (run 6, 12, ...) with a cleaver-wielding boar, 3 frames for a pseudo animation | a giant croco |
+| `private/space_tank_1..13.png` | the space tank of the moon runs (16-18): 3 frames driving, 4 getting ready, 3 firing and 3 packing up (made by `tools/make_space_tank_art.py` from 13 source images kept in `misc/space_tank/`) | a drawn tank |
+| `private/golem_1..11.png` | the rock golem, boss of run 18: 3 frames walking, 4 of its slam and 4 of its throw (made by `tools/make_golem_art.py` from 11 source images kept in `misc/golem/`) | a giant croco |
+| `private/boar_1..3.png` | the second boss (run 6, 30, ...) with a cleaver-wielding boar, 3 frames for a pseudo animation | a giant croco |
 
 The acorn pictures were cut out of screenshots too (flat gray background with faint diagonal lines); their pack and licence are **not recorded yet**: fill them in and buy the pack before sharing any build.
 
@@ -102,6 +104,10 @@ The alien frames were cut out of screenshots too (flat light-gray background wit
 The spaceman frames were cut out of screenshots too (flat gray background with faint guide lines); their pack and licence are **not recorded yet** either: fill them in and buy the pack before sharing any build.
 
 The moon landscape is a 1920x1200 flat vector illustration supplied as a single picture; its source and licence are **not recorded yet**: fill them in (and check that the licence allows use in a game) before sharing any build.
+
+The space tank frames were cut out of screenshots too (flat gray background); their pack and licence are **not recorded yet** either: fill them in and buy the pack before sharing any build.
+
+The rock golem frames were cut out of screenshots too (flat gray background with guide lines); their pack and licence are **not recorded yet** either: fill them in and buy the pack before sharing any build.
 
 The virus monster frames were cut out of screenshots too (flat gray background with faint diagonal lines); their pack and licence are **not recorded yet** either: fill them in and buy the pack before sharing any build.
 

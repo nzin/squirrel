@@ -5,9 +5,12 @@ extends Entity
 ## acorns destroy it, and so does the Matrix Fist.
 ##   gas   skunk: a slow stink cloud rolling along the ground - jump over it
 ##   fire  ptero / boss: a fireball aimed at the squirrel
+##   cannon  space tank: a small fireball fired straight and level from its cannon (jump, or shoot it down)
 ##   nut   raccoon: thrown in a horizontal straight line from its front paws (jump over it)
 ##   fireball  phoenix: an aimed fireball (3 animated frames when its art is installed)
 ##   quake  cyclops boss: a low wave of rocks and dust rolling along the ground (jump over it)
+##   moonquake  rock golem boss: the same wave, of moon rock
+##   rock  rock golem boss: a boulder thrown in a low floating arc at the squirrel (jump, or shoot it down)
 ##   virus boss: lobbed in a high arc that comes down on the squirrel (jump, or shoot it down)
 ##   bomb  alien boss: dropped from its flying machine, falls and drifts forward (shoot it down); where
 ##         it hits the ground it leaves...
@@ -15,6 +18,12 @@ extends Entity
 ##   bolt  spaceman: a fast blaster bolt aimed at the squirrel (jump, or shoot it down)
 
 const VIRUS_FLIGHT := 75.0  # physics ticks a lobbed virus stays in the air
+const ROCK_FLIGHT := 62.0   # ...and the golem's boulder
+## Ground, light rock and rim colour of an earthquake's wave, and its dust.
+const QUAKE_COLOURS := {
+    "quake": [Color8(120, 82, 48), Color8(150, 125, 95), Color8(60, 38, 20), Color(0.62, 0.5, 0.36, 0.35)],
+    "moonquake": [Color8(150, 164, 176), Color8(214, 220, 228), Color8(24, 28, 34), Color(0.85, 0.88, 0.92, 0.4)],
+}
 ## Optional licensed picture of the virus (cut from the boss art), local-only: drawn as a spiky ball otherwise.
 const VIRUS_ART := "res://private/virus_bomb.png"
 ## Optional licensed fireball frames (the phoenix's), local-only: drawn like a "fire" otherwise.
@@ -32,6 +41,9 @@ const SPECS := {
     "fire": {"w": 26.0, "h": 26.0, "speed": 6.0, "gravity": 0.0},
     "fireball": {"w": 38.0, "h": 38.0, "speed": 5.5, "gravity": 0.0},
     "quake": {"w": 64.0, "h": 36.0, "speed": 6.5, "gravity": 0.0},  # the earthquake's ground wave
+    "moonquake": {"w": 64.0, "h": 36.0, "speed": 6.5, "gravity": 0.0},
+    "rock": {"w": 54.0, "h": 48.0, "speed": 0.0, "gravity": 0.12},  # aimed floating lob: see setup()
+    "cannon": {"w": 22.0, "h": 22.0, "speed": 8.5, "gravity": 0.0},  # level, from the tank's cannon
     "nut":  {"w": 18.0, "h": 20.0, "speed": 7.0, "gravity": 0.0},  # thrown in a straight horizontal line
     "virus": {"w": 40.0, "h": 40.0, "speed": 0.0, "gravity": 0.35},  # aimed lob: see setup()
     "bomb": {"w": 22.0, "h": 26.0, "speed": 2.5, "gravity": 0.3},   # dropped: drifts forward as it falls
@@ -48,7 +60,8 @@ var landed := false       # a bomb that reached the ground (and was not shot dow
 var hurt_player := false  # already cost the (armored) squirrel a health point: it hurts once, not every tick
 
 
-## `aim` = unit direction for "fire"; for "virus" it is the point to land on; other kinds have a fixed path.
+## `aim` = unit direction for "fire"; for "virus" and "rock" it is the point to land on; other kinds have
+## a fixed path.
 static func create(shot_kind: String, px: float, py: float, aim := Vector2.LEFT) -> EnemyShot:
     var s := EnemyShot.new()
     s.setup(shot_kind, px, py, aim)
@@ -65,11 +78,12 @@ func setup(shot_kind: String, px: float, py: float, aim: Vector2) -> void:
     if kind == "fire" or kind == "fireball" or kind == "bolt":
         vx = aim.x * speed
         vy = aim.y * speed
-    elif kind == "virus":  # a lob that reaches `aim` (the squirrel's feet) after VIRUS_FLIGHT ticks
+    elif kind == "virus" or kind == "rock":  # a lob that reaches `aim` (the squirrel's feet) after `flight` ticks
         var from := Vector2(px, py)
-        vx = (aim.x - from.x) / VIRUS_FLIGHT
-        vy = (aim.y - from.y - 0.5 * gravity * VIRUS_FLIGHT * VIRUS_FLIGHT) / VIRUS_FLIGHT
-    elif kind == "nut":  # straight and level, in front of the thrower, like the gas cloud
+        var flight := VIRUS_FLIGHT if kind == "virus" else ROCK_FLIGHT
+        vx = (aim.x - from.x) / flight
+        vy = (aim.y - from.y - 0.5 * gravity * flight * flight) / flight
+    elif kind == "nut" or kind == "cannon":  # straight and level, in front of the thrower, like the gas cloud
         vx = -speed
     else:
         vx = -speed
@@ -145,7 +159,7 @@ func update(delta: float) -> void:
     y += vy * ts
     if x + w < -20.0 or x > Cfg.SCREEN_W + 100.0 or y > Cfg.SCREEN_H or y + h < -100.0:
         active = false
-    elif (kind == "nut" or kind == "virus" or kind == "bolt") and y + h >= Cfg.SOIL_Y:
+    elif (kind == "nut" or kind == "virus" or kind == "bolt" or kind == "rock") and y + h >= Cfg.SOIL_Y:
         active = false  # splat
     elif kind == "bomb" and y + h >= Cfg.SOIL_Y:
         y = Cfg.SOIL_Y - h
@@ -154,6 +168,21 @@ func update(delta: float) -> void:
     _pulse_halo()
     sync()
     queue_redraw()
+
+
+## A grey boulder in the golem's own style, filling a w x h box.
+static func draw_rock(canvas: CanvasItem, w: float, h: float) -> void:
+    var size := Vector2(w, h)
+    var edge := PackedVector2Array()
+    for p: Vector2 in [Vector2(0.04, 0.42), Vector2(0.20, 0.10), Vector2(0.55, 0.02), Vector2(0.86, 0.18), Vector2(0.98, 0.55),
+            Vector2(0.78, 0.92), Vector2(0.38, 0.98), Vector2(0.12, 0.76)]:
+        edge.append(p * size)
+    canvas.draw_colored_polygon(edge, Color8(196, 203, 211))
+    canvas.draw_colored_polygon(PackedVector2Array([edge[3], edge[4], edge[5], edge[6], Vector2(0.58, 0.56) * size]), Color8(148, 166, 180))
+    canvas.draw_polyline(PackedVector2Array([Vector2(0.20, 0.40) * size, Vector2(0.26, 0.22) * size, Vector2(0.52, 0.15) * size]), Color.WHITE, 2.0, true)
+    canvas.draw_polyline(PackedVector2Array([Vector2(0.58, 0.04) * size, Vector2(0.50, 0.30) * size, Vector2(0.62, 0.45) * size]), Color8(24, 28, 34), 2.0, true)
+    edge.append(edge[0])
+    canvas.draw_polyline(edge, Color8(24, 28, 34), 3.5, true)
 
 
 func _draw() -> void:
@@ -203,16 +232,21 @@ func _draw() -> void:
                     draw_line(c + Vector2(cos(a), sin(a)) * w * 0.3, c + Vector2(cos(a), sin(a)) * w * 0.5, Color8(110, 40, 150), 3.0)
                 draw_circle(c, w * 0.34, Color8(170, 70, 210))
                 draw_circle(c, w * 0.14, Color8(235, 190, 250))
-        "quake":  # a mound of earth with flying rocks, heaving as it rolls
+        "quake", "moonquake":  # a mound of earth (or moon rock) with flying rocks, heaving as it rolls
+            var colours: Array = QUAKE_COLOURS[kind]
             var heave := 0.5 + 0.5 * sin(age * 18.0)
-            draw_colored_polygon(PackedVector2Array([Vector2(0, h), Vector2(w * 0.18, h * (0.45 - 0.1 * heave)), Vector2(w * 0.5, h * (0.05 + 0.1 * heave)),
-                Vector2(w * 0.82, h * (0.45 - 0.1 * heave)), Vector2(w, h)]), Color8(120, 82, 48))
-            draw_polyline(PackedVector2Array([Vector2(0, h), Vector2(w * 0.18, h * (0.45 - 0.1 * heave)), Vector2(w * 0.5, h * (0.05 + 0.1 * heave)),
-                Vector2(w * 0.82, h * (0.45 - 0.1 * heave)), Vector2(w, h)]), Color8(60, 38, 20), 2.5)
+            var mound := PackedVector2Array([Vector2(0, h), Vector2(w * 0.18, h * (0.45 - 0.1 * heave)), Vector2(w * 0.5, h * (0.05 + 0.1 * heave)),
+                Vector2(w * 0.82, h * (0.45 - 0.1 * heave)), Vector2(w, h)])
+            draw_colored_polygon(mound, colours[0])
+            draw_polyline(mound, colours[2], 2.5)
             for k in 3:
                 var a := age * 7.0 + k * 2.1
-                draw_circle(Vector2(w * (0.25 + 0.25 * k), h * 0.25 - 6.0 * absf(sin(a))), 4.0 + k, Color8(150, 125, 95))
-            draw_circle(Vector2(w * 0.5, h * 0.9), w * 0.28, Color(0.62, 0.5, 0.36, 0.35))  # dust
+                draw_circle(Vector2(w * (0.25 + 0.25 * k), h * 0.25 - 6.0 * absf(sin(a))), 4.0 + k, colours[1])
+            draw_circle(Vector2(w * 0.5, h * 0.9), w * 0.28, colours[3])  # dust
+        "rock":
+            draw_set_transform_matrix(Transform2D(-age * 4.0, c).translated_local(-c))  # tumbles
+            EnemyShot.draw_rock(self, w, h)
+            draw_set_transform_matrix(Transform2D.IDENTITY)
         "fireball":
             var balls := EnemyShot.fireball_art()
             if not balls.is_empty():
@@ -221,6 +255,13 @@ func _draw() -> void:
                 var flickb := 0.5 + 0.5 * sin(age * 25.0)
                 draw_circle(c, w / 2.0 + flickb * 2.0, Color(1.0, 0.45, 0.1, 0.85))
                 draw_circle(c, w / 3.0, Color(1.0, 0.85, 0.3))
+        "cannon":  # a small fireball, its flames trailing behind
+            var lick := sin(age * 31.0)
+            draw_colored_polygon(PackedVector2Array([Vector2(w * 0.5, h * 0.08), Vector2(w * 1.9, h * (0.5 + 0.12 * lick)), Vector2(w * 0.5, h * 0.92)]), Color(1.0, 0.4, 0.08, 0.6))
+            draw_colored_polygon(PackedVector2Array([Vector2(w * 0.5, h * 0.24), Vector2(w * 1.4, h * (0.5 - 0.1 * lick)), Vector2(w * 0.5, h * 0.76)]), Color(1.0, 0.65, 0.15, 0.85))
+            draw_circle(c, w * 0.48 + lick, Color8(240, 96, 20))
+            draw_circle(c - Vector2(w * 0.08, 0.0), w * 0.31, Color8(255, 190, 50))
+            draw_circle(c - Vector2(w * 0.14, 0.0), w * 0.16, Color8(255, 244, 190))
         "fire":
             var flick := 0.5 + 0.5 * sin(age * 25.0)
             draw_circle(c, w / 2.0 + flick * 2.0, Color(1.0, 0.45, 0.1, 0.85))

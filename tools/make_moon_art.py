@@ -7,16 +7,17 @@ picture: a flat-colour moon landscape under a navy sky with stars and two planet
 Writes two horizontally looping layers, at half the source size (see Background in
 godot/scripts/background.gd, without them the game draws its own moon):
 
-  godot/private/moon_sky.png      1600x470  sky, stars and planets (scrolls slowly)
-  godot/private/moon_surface.png  1220x174  the ground from the horizon down, transparent above it
-                                            (scrolls with the world; its top is at screen y 426)
+  godot/private/moon_sky.png      1600x505  sky, stars and planets (scrolls slowly)
+  godot/private/moon_surface.png  1220x104  the ground, cut level: its flat top is the ground the
+                                            characters stand on (screen y 496; scrolls with the world)
 
-The ground is flattened to sit low on the screen, and the planets and stars are spread further down
+The ground is cut level at the lowest point of the picture's horizon (everything above it is sky),
+flattened, and cut again at the bottom of the screen; the planets and stars are spread further down
 the taller sky.
 
-To make the ground loop, the three craters cut by the picture's edges are painted out, and a new
-stretch of ground is added after the right edge: its colour bands and horizon morph from the last
-column into the first one, and it gets whole craters of its own. Needs Pillow.
+To make the ground loop, the three craters cut by the picture's edges are painted out (and the one
+the level cut would slice), and a new stretch of ground is added after the right edge: its colour
+bands morph from the last column into the first one, and it gets whole craters of its own. Needs Pillow.
 """
 import os
 import sys
@@ -27,8 +28,9 @@ SIZE = (1920, 1200)            # the source picture all the coordinates below ar
 SKY = (1, 39, 62)
 GROUND_TOP = 640               # source row where the surface layer starts (just above the horizon)
 HORIZON_FROM = 668             # the big planet ends above this row, the horizon is below it
-SKY_H = 940                    # source rows of the sky layer (reaching below the horizon)
-SURFACE_H = 174                # height of the ground layer in the game (flattened from 280)
+SKY_H = 1010                   # source rows of the sky layer (reaching below the top of the ground)
+SURFACE_H = 104                # height of the ground layer in the game: from the feet down
+FLATTEN = 0.31                 # game px per source row of the ground (0.5 across)
 SKY_W = 3200
 BRIDGE = 520                   # new ground between the right edge and the left one
 SS = 4                         # supersampling of the drawn shapes
@@ -36,13 +38,15 @@ SS = 4                         # supersampling of the drawn shapes
 # the ground colours, light to dark
 BANDS = [(197, 233, 255), (169, 225, 254), (155, 215, 248), (133, 192, 226), (129, 189, 223),
          (115, 175, 209), (100, 160, 194), (73, 131, 164), (43, 104, 138)]
-# craters cut by the picture's edges: (box to paint out, column whose colours are stretched over it)
-CUT_CRATERS = [((0, 1060, 420, 1188), 430), ((1752, 878, 1920, 950), 1748), ((1598, 1008, 1920, 1178), 1594)]
+# craters cut by the picture's edges, or by the level cut:
+# (box to paint out, column whose colours are stretched over it)
+CUT_CRATERS = [((0, 1060, 420, 1188), 430), ((1752, 878, 1920, 950), 1748), ((1598, 1008, 1920, 1178), 1594),
+               ((203, 716, 311, 768), 200)]
 # whole craters for the new stretch: centre x (from the right edge), centre y, radius x, radius y
-NEW_CRATERS = [(300, 748, 36, 13), (130, 826, 62, 19), (330, 930, 105, 30), (440, 1105, 250, 58)]
+NEW_CRATERS = [(300, 778, 36, 13), (130, 826, 62, 19), (330, 930, 105, 30), (440, 1105, 250, 58)]
 # planets of the source: centre, radius -> centre in the sky layer, scale
-PLANETS = [((390.5, 173.5), 93.5, (390, 260), 1.0), ((1477.5, 472.5), 191.0, (1300, 650), 1.0),
-           ((1477.5, 472.5), 191.0, (2560, 340), 0.34)]
+PLANETS = [((390.5, 173.5), 93.5, (390, 300), 1.0), ((1477.5, 472.5), 191.0, (1300, 750), 1.0),
+           ((1477.5, 472.5), 191.0, (2560, 400), 0.34)]
 STARS = [(60, 80, 7), (257, 295, 7), (136, 589, 7), (451, 382, 3), (587, 525, 3), (666, 53, 3),
          (811, 143, 7), (818, 397, 7), (925, 474, 7), (1147, 532, 7), (1213, 287, 7), (1250, 88, 7),
          (1512, 191, 7), (1828, 94, 7), (1834, 581, 7),
@@ -169,6 +173,12 @@ def surface(im):
     return layer
 
 
+def level(im, ground):
+    """The ground cut level at the lowest point of the horizon, as many rows as the screen shows."""
+    top = max(horizon(im, x) for x in range(im.width)) + 1 - GROUND_TOP
+    return ground.crop((0, top, ground.width, top + round(SURFACE_H / FLATTEN))).convert("RGB")
+
+
 def sky(im):
     layer = Image.new("RGB", (SKY_W, SKY_H), SKY)
     for (sx, sy), r, (tx, ty), scale in PLANETS:
@@ -182,7 +192,7 @@ def sky(im):
         small = (int(size * scale), int(size * scale))
         layer.paste(planet.resize(small, Image.LANCZOS), (tx - small[0] // 2, ty - small[1] // 2), mask.resize(small, Image.LANCZOS))
     for x, y, r in STARS:
-        y = int(y * 1.35)  # (the sky is taller than in the picture)
+        y = int(y * 1.5)  # (the sky is taller than in the picture)
         dot = Image.new("L", (2 * (r + 2) * SS, 2 * (r + 2) * SS), 0)
         ImageDraw.Draw(dot).ellipse([2 * SS, 2 * SS, (2 * r + 2) * SS, (2 * r + 2) * SS], fill=255)
         dot = dot.resize((2 * (r + 2), 2 * (r + 2)), Image.LANCZOS)
@@ -207,7 +217,7 @@ def main(path):
     stars_and_planets = sky(im)
     paint_out(im)
     os.makedirs(OUT, exist_ok=True)
-    for name, layer, height in (("sky", stars_and_planets, SKY_H // 2), ("surface", surface(im), SURFACE_H)):
+    for name, layer, height in (("sky", stars_and_planets, SKY_H // 2), ("surface", level(im, surface(im)), SURFACE_H)):
         art = halve(layer, height)
         art.save(os.path.join(OUT, "moon_%s.png" % name))
         print("moon_%s: %dx%d" % ((name,) + art.size))

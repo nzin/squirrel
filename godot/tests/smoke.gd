@@ -15,8 +15,206 @@ func check(cond: bool, msg: String) -> void:
 ## Clear the world and stop all spawning so a test fully controls what is on screen.
 func _quiet(game: Node) -> void:
     game.start_run()
-    for key in ["next_box", "next_tree", "next_skunk", "next_beaver", "next_mole", "next_bird", "next_ptero", "next_croco", "next_life", "next_bee", "next_raccoon", "next_owl", "next_terrain", "next_plant", "next_spaceman"]:
+    for key in ["next_box", "next_tree", "next_skunk", "next_beaver", "next_mole", "next_bird", "next_ptero", "next_croco", "next_life", "next_bee", "next_raccoon", "next_owl", "next_terrain", "next_plant", "next_spaceman", "next_tank"]:
         game.set(key, 1e9)
+
+
+## The rock golem, the boss of run 18 (on the moon).
+func _test_golem(game: Node) -> void:
+    print("rock golem")
+    var dt := 1.0 / 60.0
+    game.new_game()
+    game.run = 18
+    _quiet(game)
+    game.run_time = Game.RUN_SECONDS - 0.01
+    game.frame(dt)
+    game.frame(dt)
+    check(game.boss != null and game.boss.kind == "boss_golem" and game.boss.hp == 30 and not game.boss.flies(), "the rock golem walks in at the end of run 18, 30 hp")
+    check(Enemy.create_boss(1, 0.0, 0.0).kind == "boss_boar" and Enemy.create_boss(9, 0.0, 0.0).kind == "boss_boar", "...runs 6 and 30 keep the boar")
+    var art: bool = Enemy.private_art_available(Enemy.KINDS["boss_golem"])
+    var g := Enemy.create_boss(5, Cfg.SPAWN_X, 0.0)
+    g.y = Cfg.SOIL_Y - g.h
+    var ground := g.y
+    var frames := {"walk": {}, "throw": {}, "slam": {}}
+    var shots: Array[String] = []
+    var shot_frames: Array[int] = []
+    var states: Array[String] = []
+    var highest := ground
+    var held := false
+    var cut := false
+    for i in 600:
+        g.update(3.0, dt)
+        if states.is_empty() or states[-1] != g.boss_state:
+            states.append(g.boss_state)
+        var doing := "walk" if g.golem_t < 0.0 else ("slam" if g.golem_slam else "throw")
+        frames[doing][g.frame_idx] = true
+        var got := g.take_shot()
+        if got != "":
+            shots.append(got)
+            shot_frames.append(g.frame_idx)
+        highest = minf(highest, g.y)
+        held = held or g.holds_rock()
+        cut = cut or (g.golem_t >= 0.0 and g.boss_state != "idle")
+        if g.boss_state == "charge":
+            break
+    check(shots == ["rock", "moonquake"] and held and not cut, "standing, it throws a boulder, then slams the ground, before anything else %s" % [shots])
+    check(states == ["enter", "idle", "warn", "charge"], "...then blinks and charges %s" % [states])
+    check(is_equal_approx(highest, ground - Enemy.GOLEM_LEAP_HEIGHT) or absf(highest - (ground - Enemy.GOLEM_LEAP_HEIGHT)) < 3.0, "the slam is a leap (%.0f px up)" % (ground - highest))
+    check(is_equal_approx(g.y, ground), "...that ends back on the ground")
+    if art:
+        check(frames["walk"].keys().all(func(f): return f <= 2) and frames["walk"].size() == 3, "3 walking frames %s" % [frames["walk"].keys()])
+        check(frames["slam"].keys() == [3, 4, 5, 6], "4 frames of the slam %s" % [frames["slam"].keys()])
+        check(frames["throw"].keys() == [7, 8, 9, 10], "4 frames of the throw %s" % [frames["throw"].keys()])
+        check(shot_frames == [9, 6], "the boulder leaves as it lets go, the wave as it lands %s" % [shot_frames])
+        check(g.rect().size.y > 130.0 and g.rect().size.y < 170.0 and absf(g.rect().end.y - Cfg.SOIL_Y) < 8.0, "a big body standing on the ground (%.0f px tall)" % g.rect().size.y)
+    # its boulder: lethal where it lands, jumped over, shot down
+    for jumps in [false, true]:
+        game.new_game()
+        game.run = 18
+        _quiet(game)
+        var thrower := Enemy.create_boss(5, 510.0, 0.0)
+        thrower.y = Cfg.SOIL_Y - thrower.h
+        game._fire_enemy_shot(thrower, "rock")
+        var rock: EnemyShot = game.enemy_shots[game.enemy_shots.size() - 1]
+        for i in 90:
+            if jumps and rock.active and rock.x - game.squirrel.rect().end.x < 130.0:
+                game.squirrel.jump(game.boxes, [])
+                jumps = false
+            game.frame(dt)
+            if game.squirrel.game_over:
+                break
+        if rock.hurt_player:
+            check(game.squirrel.game_over, "a boulder that comes down on the squirrel is lethal")
+        else:
+            check(not game.squirrel.game_over and not rock.active, "...a jump clears it")
+    var falling := EnemyShot.create("rock", 500.0, 420.0, Vector2(100.0, 484.0))
+    game.layers["shots"].add_child(falling)
+    game.enemy_shots.append(falling)
+    game._shot_hits_enemy_shots(Shot.create("acorn", falling.x - 5.0, falling.y + 10.0))
+    check(not falling.active, "...and an acorn shoots it down")
+    # the wave of its slam
+    game.new_game()
+    game.run = 18
+    _quiet(game)
+    var slammer := Enemy.create_boss(5, 510.0, 0.0)
+    slammer.y = Cfg.SOIL_Y - slammer.h
+    game.shake = 0.0
+    game._fire_enemy_shot(slammer, "moonquake")
+    var wave: EnemyShot = game.enemy_shots[game.enemy_shots.size() - 1]
+    check(wave.kind == "moonquake" and wave.vx < 0.0 and absf(wave.y + wave.h - Cfg.SOIL_Y) < 1.0 and game.shake > 0.0, "the slam sends a wave of moon rock along the ground and shakes the screen")
+    # the charge is jumped with a moon jump
+    game.new_game()
+    game.run = 18
+    _quiet(game)
+    var charger := Enemy.create_boss(5, 540.0, 0.0)
+    charger.scale_for_run(18)
+    charger.y = Cfg.SOIL_Y - charger.h
+    charger.boss_state = "charge"
+    game.boss = charger
+    game.boss_spawned = true
+    game.layers["ground"].add_child(charger)
+    game.enemies.append(charger)
+    var jumped := false
+    for i in 150:
+        if not jumped and charger.rect().position.x - game.squirrel.rect().end.x < 260.0:  # (it is tall and fast)
+            game.squirrel.jump(game.boxes, [])
+            jumped = true
+        game.frame(dt)
+        if game.squirrel.game_over or charger.rect().end.x < game.squirrel.x:
+            break
+    check(jumped and not game.squirrel.game_over and charger.rect().end.x < game.squirrel.x, "a moon jump clears its charge")
+    game.new_game()
+
+
+## The space tank of the moon runs.
+func _test_tank(game: Node) -> void:
+    print("space tank")
+    var dt := 1.0 / 60.0
+    check(not Game.kinds_for_run(28).has("space_tank") and Game.kinds_for_run(28).has("croco") and not Game.kinds_for_run(4).has("space_tank"), "no tank off the moon, where the crocodile stays")
+    var art: bool = Enemy.private_art_available(Enemy.KINDS["space_tank"])
+    game.new_game()
+    game.run = 16
+    _quiet(game)
+    var tank: Enemy = game._spawn_enemy("space_tank")
+    check(tank.hp == 8 and not tank.air and absf(tank.rect().end.y - Cfg.SOIL_Y) < 1.0, "a tank drives in on the ground, 8 hp in run 16")
+    var shut := tank.rect().size.y
+    var states: Array[String] = []
+    var frames := {}
+    var shot_frames: Array[int] = []
+    var tallest := shut
+    var crept := false  # moved on its own while stopped
+    for i in 400:
+        var was := tank.ai_state
+        var from := tank.x
+        tank.update(5.0, dt, game.squirrel.rect())
+        if states.is_empty() or states[-1] != tank.ai_state:
+            states.append(tank.ai_state)
+        if not frames.has(tank.ai_state):
+            frames[tank.ai_state] = {}
+        frames[tank.ai_state][tank.frame_idx] = true
+        tallest = maxf(tallest, tank.rect().size.y)
+        crept = crept or (was != "drive" and tank.ai_state != "drive" and not is_equal_approx(from - tank.x, 5.0))
+        if tank.take_shot() == "cannon":
+            shot_frames.append(tank.frame_idx)
+        if not tank.active:
+            break
+    check(states == ["drive", "ready", "fire", "pack", "drive"], "it stops, gets ready, fires, packs up and drives on %s" % [states])
+    check(not crept, "...standing on the ground while it is stopped")
+    check(shot_frames == [Enemy.TANK_FIRE[1]], "one fireball, with the blast %s" % [shot_frames])
+    check(tallest > shut + 20.0 and is_equal_approx(tank.rect().size.y, shut), "it stands taller with its lid up, and shuts again (%.0f / %.0f px)" % [tallest, shut])
+    if art:
+        check(frames["drive"].keys().all(func(f): return f <= 2) and frames["drive"].size() == 3, "3 driving frames %s" % [frames["drive"].keys()])
+        check(frames["ready"].keys() == [3, 4, 5, 6] and frames["fire"].keys() == [7, 8, 9] and frames["pack"].keys() == [10, 11, 12], "then 4 getting ready, 3 firing, 3 packing up")
+    var idle := Enemy.create("space_tank", 600.0, 400.0)
+    for i in 120:
+        idle.update(0.0, dt)
+    check(idle.ai_state == "drive" and idle.take_shot() == "", "it does not stop with nobody to shoot at")
+    idle.free()
+    # its fireball: level, lethal to a squirrel on the ground, jumped over, shot down
+    for jumps in [false, true]:
+        game.new_game()
+        game.run = 16
+        _quiet(game)
+        var gunner := Enemy.create("space_tank", 420.0, Cfg.SOIL_Y - 92.0)
+        game._fire_enemy_shot(gunner, "cannon")
+        var ball: EnemyShot = game.enemy_shots[game.enemy_shots.size() - 1]
+        var height := ball.y
+        var jumped := false
+        for i in 60:
+            if jumps and not jumped and ball.x - game.squirrel.rect().end.x < 110.0:
+                game.squirrel.jump(game.boxes, [])
+                jumped = true
+            game.frame(dt)
+            if game.squirrel.game_over:
+                break
+        if jumps:
+            check(not game.squirrel.game_over and ball.hurt_player == false, "...and a jump clears it")
+        else:
+            check(ball.kind == "cannon" and ball.w < 26.0 and is_equal_approx(ball.y, height) and ball.vx < 0.0 and game.squirrel.game_over, "the cannon's small fireball flies level and is lethal")
+        gunner.free()
+    var level := EnemyShot.create("cannon", 400.0, 465.0)
+    game.layers["shots"].add_child(level)
+    game.enemy_shots.append(level)
+    game._shot_hits_enemy_shots(Shot.create("acorn", level.x - 5.0, level.y))
+    check(not level.active, "...an acorn shoots it down")
+    # one jump takes the squirrel over the fireball and the tank behind it
+    game.new_game()
+    game.run = 16
+    _quiet(game)
+    var foe: Enemy = game._spawn_enemy("space_tank")
+    var leapt := false
+    var passed := false
+    for i in 300:
+        for es: EnemyShot in game.enemy_shots:
+            if not leapt and es.kind == "cannon" and es.x - game.squirrel.rect().end.x < 90.0:
+                game.squirrel.jump(game.boxes, [])
+                leapt = true
+        game.frame(dt)
+        passed = passed or (is_instance_valid(foe) and foe.rect().end.x < game.squirrel.x)
+        if passed or game.squirrel.game_over:
+            break
+    check(leapt and passed and not game.squirrel.game_over, "one moon jump clears the fireball and the tank behind it")
+    game.new_game()
 
 
 ## A quiet run `run_number` with nothing but the squirrel and the clouds taken away (water tests).
@@ -2430,6 +2628,8 @@ func _initialize() -> void:
         if Game.is_moon_run(r + 12):  # on the moon nothing flies
             opk_twin = opk_twin.filter(func(k: String) -> bool: return not Enemy.KINDS[k]["air"])
             opk_twin = opk_twin.map(func(k): return Game.MOON_KIND_SWAP.get(k, k))
+            if not opk_twin.has("space_tank"):  # (the tank is in every moon run)
+                opk_twin.append("space_tank")
             opk_twin.sort()
         if Game.is_water_run(r + 12):  # by the water: the crocodile for the skunk, the spaceman for the mole
             opk_twin = opk_twin.map(func(k): return Game.WATER_KIND_SWAP.get(k, k))
@@ -2734,14 +2934,11 @@ func _initialize() -> void:
     check((game.background.moon_surface_tex != null) == Background.moon_art_available(), "the moon art is used when it is there (%s)" % Background.moon_art_available())
     if Background.moon_art_available():
         var ground_img: Image = game.background.moon_surface_tex.get_image()
-        var horizon := 0  # the lowest point of the horizon, within the surface layer
+        var level := true  # the ground's top is one straight, solid line
         for gx in ground_img.get_width():
-            var gy := 0
-            while gy < ground_img.get_height() - 1 and ground_img.get_pixel(gx, gy).a < 1.0:
-                gy += 1
-            horizon = maxi(horizon, gy)
-        check(game.background.moon_surface_tex.get_width() >= Cfg.SCREEN_W and game.background.moon_sky_tex.get_width() >= Cfg.SCREEN_W and Background.MOON_SURFACE_Y + ground_img.get_height() == Cfg.SCREEN_H and game.background.moon_sky_tex.get_height() > Background.MOON_SURFACE_Y + horizon, "...its layers cover the screen")
-        check(Background.MOON_SURFACE_Y + horizon < Cfg.SOIL_Y - 30, "...with the horizon low, but above the squirrel's feet (%d)" % int(Background.MOON_SURFACE_Y + horizon))
+            level = level and ground_img.get_pixel(gx, 0).a == 1.0
+        check(game.background.moon_surface_tex.get_width() >= Cfg.SCREEN_W and game.background.moon_sky_tex.get_width() >= Cfg.SCREEN_W and Background.MOON_SURFACE_Y + ground_img.get_height() == Cfg.SCREEN_H and game.background.moon_sky_tex.get_height() > Background.MOON_SURFACE_Y, "...its layers cover the screen")
+        check(level and Background.MOON_SURFACE_Y <= Cfg.SOIL_Y and Cfg.SOIL_Y - Background.MOON_SURFACE_Y <= 6.0, "...the ground is cut level, where the characters stand")
     game.run = 16
     _quiet(game)
     check(game.clouds.is_empty() and Game.cloud_rows(16).is_empty(), "no clouds on the moon")
@@ -2758,14 +2955,14 @@ func _initialize() -> void:
     game.next_life = 0.0
     game._spawn_life_pickup()
     check(game.life_pickups.size() == 1 and game.life_pickups[0].y == Game.MOON_PICKUP_Y, "so does the 1UP heart")
-    var moon_casts := {16: ["croco", "space_skunk", "spaceman"], 17: ["space_skunk", "spaceman"], 18: ["croco", "space_skunk", "spaceman"]}
+    var moon_casts := {16: ["space_skunk", "space_tank", "spaceman"], 17: ["space_skunk", "space_tank", "spaceman"], 18: ["space_skunk", "space_tank", "spaceman"]}
     for mr: int in moon_casts:
         for has_art: bool in [true, false]:
             var cast: Array = Game.kinds_for_run(mr, func(_k: String) -> bool: return has_art)
             check(not cast.is_empty() and cast.all(func(k: String) -> bool: return not Enemy.KINDS[k]["air"]), "run %d: nothing that flies (local art: %s) %s" % [mr, has_art, cast])
         var full: Array = Game.kinds_for_run(mr, func(_k: String) -> bool: return true)
         full.sort()
-        check(full == moon_casts[mr], "run %d: the space skunk for the skunk, the spaceman for the mole %s" % [mr, full])
+        check(full == moon_casts[mr], "run %d: space skunk, spaceman and space tank, no crocodile %s" % [mr, full])
     game.run = 16
     game.start_run()
     var flew := false
@@ -2788,7 +2985,7 @@ func _initialize() -> void:
         for e: Enemy in game.enemies:
             met[e.kind] = true
         gassed = gassed or game.enemy_shots.any(func(es: EnemyShot) -> bool: return es.kind == "gas")
-    check(met.has("space_skunk") and met.has("spaceman") and not met.has("skunk") and not met.has("mole"), "space skunks and spacemen come in, no skunk or mole %s" % [met.keys()])
+    check(met.has("space_skunk") and met.has("spaceman") and met.has("space_tank") and not met.has("skunk") and not met.has("mole") and not met.has("croco"), "space skunks, spacemen and tanks come in, no skunk, mole or crocodile %s" % [met.keys()])
     check(gassed, "the space skunk lets off its gas")
     var ss := Enemy.create("space_skunk", 400.0, 400.0)
     check(ss.cfg["frames"].size() == 3 and ss.sprite != null and absf(ss.rect().end.y - (400.0 + 0.96 * ss.h)) < 0.5 and ss.hp == Enemy.KINDS["skunk"]["hp"], "it has its 3 helmeted frames and is as tough as a skunk")
@@ -2978,8 +3175,9 @@ func _initialize() -> void:
     for tier in 8:
         var bb := Enemy.create_boss(tier, 0.0, 0.0)
         boss_kinds.append(bb.kind)
-        check((bb.flies() or bb.rect().size.y <= 125.0) and bb.hp >= 10, "boss %s (tier %d) is jumpable unless it flies (%.0f px tall) and tough (%d hp)" % [bb.kind, tier, bb.rect().size.y, bb.hp])
-    check(boss_kinds == ["boss_beaver", "boss_boar", "boss_virus", "boss_cyclop", "boss_alien", "boss_boar", "boss_virus", "boss_cyclop"], "bosses cycle beaver, boar, virus monster, cyclops, with the alien at run 15 %s" % [boss_kinds])
+        var tallest := 170.0 if bb.kind == "boss_golem" else 125.0  # (the golem is jumped on the moon)
+        check((bb.flies() or bb.rect().size.y <= tallest) and bb.hp >= 10, "boss %s (tier %d) is jumpable unless it flies (%.0f px tall) and tough (%d hp)" % [bb.kind, tier, bb.rect().size.y, bb.hp])
+    check(boss_kinds == ["boss_beaver", "boss_boar", "boss_virus", "boss_cyclop", "boss_alien", "boss_golem", "boss_virus", "boss_cyclop"], "bosses cycle beaver, boar, virus monster, cyclops, with the alien at run 15 and the rock golem at run 18 %s" % [boss_kinds])
     check(Enemy.create_boss(0, 0.0, 0.0).kind == "boss_beaver" and Enemy.create_boss(8, 0.0, 0.0).kind == "boss_beaver", "runs 3 and 27 keep the beaver")
     check(Enemy.create_boss(3, 0.0, 0.0).kind == "boss_cyclop" and Enemy.create_boss(3, 0.0, 0.0).hp == 36 and Enemy.create_boss(7, 0.0, 0.0).hp == 42, "the cyclops (run 12) has 36 hp, 6 more on the next cycle")
     game.new_game()
@@ -3496,6 +3694,8 @@ func _initialize() -> void:
     _test_spaceman(game)
     _test_spaceman_platforms(game)
     _test_swimmer(game)
+    _test_golem(game)
+    _test_tank(game)
 
     DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.save_path))
     print("")

@@ -3,7 +3,8 @@ extends Node2D
 ## Two horizontally tiling strips: sky above the soil line, ground below.
 ## Both scroll at the world speed (driven by Game.scroll_offset).
 ## On the moon (set_moon, runs 16-18) it draws two other tiling layers instead: a far sky with stars
-## and planets that drifts slowly, and the cratered ground, from the horizon down, at the world speed.
+## and planets that drifts slowly, and the cratered ground, cut level where the characters stand, at
+## the world speed.
 ## Their pictures are local-only (godot/private/moon_sky.png and moon_surface.png, built by
 ## tools/make_moon_art.py, see CREDITS.md); without them a plainer moon is drawn.
 
@@ -11,14 +12,13 @@ const MOON_SKY_ART := "res://private/moon_sky.png"
 const MOON_SURFACE_ART := "res://private/moon_surface.png"
 const MOON_SKY_COLOR := Color8(1, 39, 62)
 const MOON_SKY_SPEED := 0.15     # the sky's share of the world speed: it is far away
-const MOON_SURFACE_Y := 426.0    # top of the surface layer (the horizon is a bit below)
-const MOON_HORIZON_Y := 445.0    # the horizon of the drawn stand-in
+const MOON_SURFACE_Y := Cfg.SOIL_Y - 4.0  # top of the ground: just above the feet, which sink in a little
 const MOON_TILE_W := 800.0       # width after which the stand-in repeats
-const MOON_STARS := [Vector2(30, 54), Vector2(128, 200), Vector2(68, 397), Vector2(333, 36), Vector2(405, 96),
-    Vector2(409, 269), Vector2(462, 320), Vector2(573, 359), Vector2(606, 193), Vector2(756, 130), Vector2(720, 392)]
-const MOON_PLANETS := [[Vector2(195, 130), 47.0, Color8(47, 108, 141)], [Vector2(650, 325), 95.0, Color8(155, 215, 248)]]
-const MOON_CRATERS := [Rect2(104, 452, 50, 11), Rect2(210, 475, 50, 10), Rect2(470, 474, 70, 11), Rect2(655, 474, 144, 15),
-    Rect2(22, 505, 92, 14), Rect2(230, 508, 127, 22), Rect2(430, 538, 215, 34), Rect2(690, 563, 100, 20)]
+const MOON_STARS := [Vector2(30, 60), Vector2(128, 222), Vector2(68, 441), Vector2(333, 40), Vector2(405, 107),
+    Vector2(409, 299), Vector2(462, 355), Vector2(573, 398), Vector2(606, 214), Vector2(756, 144), Vector2(720, 435)]
+const MOON_PLANETS := [[Vector2(195, 150), 47.0, Color8(47, 108, 141)], [Vector2(650, 375), 95.0, Color8(155, 215, 248)]]
+const MOON_CRATERS := [Rect2(104, 509, 50, 9), Rect2(210, 521, 50, 8), Rect2(470, 520, 70, 9), Rect2(655, 522, 144, 12),
+    Rect2(22, 540, 92, 11), Rect2(230, 545, 127, 17), Rect2(430, 562, 215, 27), Rect2(690, 577, 100, 16)]
 
 var up_tex: Texture2D = Cfg.tex("background-up.jpg")
 var down_tex: Texture2D = Cfg.tex("background-down.jpg")
@@ -89,9 +89,9 @@ func _draw_plain_moon() -> void:
             draw_circle(at + star, 3.0, Color8(214, 240, 255))
         for planet: Array in MOON_PLANETS:
             draw_circle(at + (planet[0] as Vector2), planet[1], planet[2])
-    draw_rect(Rect2(-20, MOON_HORIZON_Y, Cfg.SCREEN_W + 40, Cfg.SCREEN_H - MOON_HORIZON_Y + 20), Color8(197, 233, 255))
-    draw_rect(Rect2(-20, 467, Cfg.SCREEN_W + 40, Cfg.SCREEN_H - 447), Color8(155, 215, 248))
-    draw_rect(Rect2(-20, 520, Cfg.SCREEN_W + 40, Cfg.SCREEN_H - 500), Color8(129, 189, 223))
+    draw_rect(Rect2(-20, MOON_SURFACE_Y, Cfg.SCREEN_W + 40, Cfg.SCREEN_H - MOON_SURFACE_Y + 20), Color8(197, 233, 255))
+    draw_rect(Rect2(-20, 512, Cfg.SCREEN_W + 40, Cfg.SCREEN_H - 492), Color8(155, 215, 248))
+    draw_rect(Rect2(-20, 550, Cfg.SCREEN_W + 40, Cfg.SCREEN_H - 530), Color8(129, 189, 223))
     var off := fmod(scroll, MOON_TILE_W)
     for i in range(-1, 3):
         for c: Rect2 in MOON_CRATERS:
