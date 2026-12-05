@@ -922,6 +922,9 @@ func _test_water(game: Node) -> void:
             check(rows.keys() == [Cfg.WATER_CLOUD_ROW], "run %d has a single cloud row %s" % [wr, rows.keys()])
             check(not saw["tree"] and saw["box"] and saw["croco"] and not saw["skunk"], "run %d has no trees and no skunks, but its boxes and crocodiles" % wr)
             check(clash == 0 and dry_spawns, "run %d: no box in the way of the platforms, nobody appears in the water (%d clashes)" % [wr, clash])
+        elif Game.is_moon_run(wr):
+            check(not saw["water"] and not saw["tree"] and saw["box"], "run %d (moon) has no water and no trees, but its boxes" % wr)
+            check(rows.is_empty(), "run %d (moon) has no clouds" % wr)
         else:
             check(not saw["water"] and not saw["t1"] and not saw["t2"] and saw["tree"], "run %d has plain ground and its trees" % wr)
             check(rows.size() == 2 and rows.has(150.0) and rows.has(250.0), "run %d keeps both cloud rows" % wr)
@@ -2424,6 +2427,10 @@ func _initialize() -> void:
         opk_again.erase("snake")  # (and runs 11-12 the snake)
         opk_again.sort()
         var opk_twin: Array = opk_want.duplicate()
+        if Game.is_moon_run(r + 12):  # on the moon nothing flies
+            opk_twin = opk_twin.filter(func(k: String) -> bool: return not Enemy.KINDS[k]["air"])
+            opk_twin = opk_twin.map(func(k): return Game.MOON_KIND_SWAP.get(k, k))
+            opk_twin.sort()
         if Game.is_water_run(r + 12):  # by the water: the crocodile for the skunk, the spaceman for the mole
             opk_twin = opk_twin.map(func(k): return Game.WATER_KIND_SWAP.get(k, k))
             opk_twin.sort()
@@ -2714,6 +2721,135 @@ func _initialize() -> void:
     check(game.background.modulate == Color.WHITE and game.torches.is_empty() and game.layers["player"].modulate == Color.WHITE, "run 13 is back to daylight, torches gone")
     game.hud.refresh(game._hud_state())
     check(game.hud.score_label.get_theme_color("font_color") == Color.BLACK, "...and black HUD text")
+
+    print("moon runs")
+    check(not Game.is_moon_run(15) and Game.is_moon_run(16) and Game.is_moon_run(17) and Game.is_moon_run(18) and not Game.is_moon_run(19) and not Game.is_moon_run(4) and not Game.is_moon_run(28), "only runs 16, 17 and 18 are on the moon")
+    for mr in [16, 17, 18]:
+        game.run = mr
+        game.start_run()
+        game.hud.refresh(game._hud_state())
+        check(game.background.moon and game.background.modulate == Color.WHITE and game.hud.score_label.get_theme_color("font_color") == Color.WHITE, "run %d: moon background, white HUD text" % mr)
+    game.frame(1.0 / 60.0)
+    check(game.background.scroll == game.scroll_offset and game.scroll_offset > 0.0, "it scrolls with the run")
+    check((game.background.moon_surface_tex != null) == Background.moon_art_available(), "the moon art is used when it is there (%s)" % Background.moon_art_available())
+    if Background.moon_art_available():
+        var ground_img: Image = game.background.moon_surface_tex.get_image()
+        var horizon := 0  # the lowest point of the horizon, within the surface layer
+        for gx in ground_img.get_width():
+            var gy := 0
+            while gy < ground_img.get_height() - 1 and ground_img.get_pixel(gx, gy).a < 1.0:
+                gy += 1
+            horizon = maxi(horizon, gy)
+        check(game.background.moon_surface_tex.get_width() >= Cfg.SCREEN_W and game.background.moon_sky_tex.get_width() >= Cfg.SCREEN_W and Background.MOON_SURFACE_Y + ground_img.get_height() == Cfg.SCREEN_H and game.background.moon_sky_tex.get_height() > Background.MOON_SURFACE_Y + horizon, "...its layers cover the screen")
+        check(Background.MOON_SURFACE_Y + horizon < Cfg.SOIL_Y - 30, "...with the horizon low, but above the squirrel's feet (%d)" % int(Background.MOON_SURFACE_Y + horizon))
+    game.run = 16
+    _quiet(game)
+    check(game.clouds.is_empty() and Game.cloud_rows(16).is_empty(), "no clouds on the moon")
+    game.next_tree = 0.0
+    game.scroll_offset = 5000.0
+    game._spawn_trees()
+    check(game.trees.is_empty(), "...and no trees")
+    for i in 600:
+        game._spawn_rainbow()
+    check(game.rainbows.size() == 1 and game.rainbows[0].y == Game.MOON_PICKUP_Y, "a rainbow acorn floats in without a cloud")
+    var jump_top: float = Cfg.SOIL_Y - game.squirrel.h - Cfg.MAX_JUMP_HEIGHT
+    check(Game.MOON_PICKUP_Y + 30.0 > jump_top and Game.MOON_PICKUP_Y < Cfg.SOIL_Y - game.squirrel.h, "...a jump from the ground reaches it, walking does not")
+    game._clear(game.rainbows)
+    game.next_life = 0.0
+    game._spawn_life_pickup()
+    check(game.life_pickups.size() == 1 and game.life_pickups[0].y == Game.MOON_PICKUP_Y, "so does the 1UP heart")
+    var moon_casts := {16: ["croco", "space_skunk", "spaceman"], 17: ["space_skunk", "spaceman"], 18: ["croco", "space_skunk", "spaceman"]}
+    for mr: int in moon_casts:
+        for has_art: bool in [true, false]:
+            var cast: Array = Game.kinds_for_run(mr, func(_k: String) -> bool: return has_art)
+            check(not cast.is_empty() and cast.all(func(k: String) -> bool: return not Enemy.KINDS[k]["air"]), "run %d: nothing that flies (local art: %s) %s" % [mr, has_art, cast])
+        var full: Array = Game.kinds_for_run(mr, func(_k: String) -> bool: return true)
+        full.sort()
+        check(full == moon_casts[mr], "run %d: the space skunk for the skunk, the spaceman for the mole %s" % [mr, full])
+    game.run = 16
+    game.start_run()
+    var flew := false
+    for i in 2400:
+        game.run_time = 0.0
+        game.squirrel.reset()
+        game.invuln_timer = 1.0
+        game.frame(1.0 / 60.0)
+        flew = flew or game.enemies.any(func(e: Enemy) -> bool: return e.air and not e.defeated)
+    check(not flew, "no bird or pterodactyl shows up on the moon")
+    game.run = 16
+    game.start_run()
+    var met := {}
+    var gassed := false
+    for i in 3000:
+        game.run_time = 0.0
+        game.squirrel.reset()
+        game.invuln_timer = 1.0
+        game.frame(1.0 / 60.0)
+        for e: Enemy in game.enemies:
+            met[e.kind] = true
+        gassed = gassed or game.enemy_shots.any(func(es: EnemyShot) -> bool: return es.kind == "gas")
+    check(met.has("space_skunk") and met.has("spaceman") and not met.has("skunk") and not met.has("mole"), "space skunks and spacemen come in, no skunk or mole %s" % [met.keys()])
+    check(gassed, "the space skunk lets off its gas")
+    var ss := Enemy.create("space_skunk", 400.0, 400.0)
+    check(ss.cfg["frames"].size() == 3 and ss.sprite != null and absf(ss.rect().end.y - (400.0 + 0.96 * ss.h)) < 0.5 and ss.hp == Enemy.KINDS["skunk"]["hp"], "it has its 3 helmeted frames and is as tough as a skunk")
+    ss.free()
+    game.run = 19
+    check(Game.kinds_for_run(19).has("skunk") and not Game.kinds_for_run(19).has("space_skunk") and not Game.kinds_for_run(19).has("spaceman"), "run 19 has the plain skunk again")
+    # a spaceman's jump on the moon: higher, longer, and its poses spread over the whole of it
+    game.run = 16
+    _quiet(game)
+    var sm := Enemy.create("spaceman", 700.0, Cfg.SOIL_Y - 80.0)
+    sm.leap()
+    var sm_top := 0.0
+    var sm_air := 0
+    var sm_last_pose_at := 0
+    while sm.ai_state == "jump" and sm_air < 600:
+        sm.update(0.0, 1.0 / 60.0, Rect2())
+        sm_air += 1
+        sm_top = maxf(sm_top, sm.base_y - sm.y)
+        if sm_last_pose_at == 0 and sm.frame_idx == Enemy.SPACE_JUMP_FIRST + 3:
+            sm_last_pose_at = sm_air
+    check(sm_air > Enemy.SPACE_AIR_TICKS * 1.7 and sm_top > 200.0 and sm_last_pose_at > sm_air * 0.65, "the spaceman floats too: %d px, %d ticks, coming-down pose from tick %d" % [sm_top, sm_air, sm_last_pose_at])
+    sm.free()
+    # [highest the feet get above the ground, ticks in the air] for a jump in run `jr`
+    var squirrel_jump := func(jr: int) -> Array:
+        game.run = jr
+        _quiet(game)
+        game._clear(game.clouds)
+        game.do_jump()
+        var peak := 0.0
+        var air_ticks := 0
+        while air_ticks < 400 and (air_ticks == 0 or game.squirrel.velocity_y != 0.0):
+            game.squirrel.update([], [])
+            peak = maxf(peak, game.squirrel.ground_y - game.squirrel.y)
+            air_ticks += 1
+        return [peak, air_ticks]
+    var croco_jump := func(jr: int) -> Array:
+        game.run = jr
+        _quiet(game)
+        var croc := Enemy.create("croco", 700.0, Cfg.SOIL_Y - 80.0)
+        croc.ai_timer = 0.0
+        var peak := 0.0
+        var air_ticks := 0
+        for i in 400:
+            croc.update(0.0, 1.0 / 60.0, Rect2())
+            if croc.ai_state == "air":
+                air_ticks += 1
+                peak = maxf(peak, croc.base_y - croc.y)
+            elif air_ticks > 0:
+                break
+        croc.free()
+        return [peak, air_ticks]
+    for jumper: Array in [["the squirrel", squirrel_jump], ["the crocodile", croco_jump]]:
+        var earth: Array = jumper[1].call(4)
+        var moon_jump: Array = jumper[1].call(16)
+        check(moon_jump[0] > earth[0] * 1.7 and moon_jump[1] > earth[1] * 1.7, "%s jumps higher and longer on the moon (%d px, %d ticks; on earth %d px, %d ticks)" % [jumper[0], moon_jump[0], moon_jump[1], earth[0], earth[1]])
+        if jumper[0] == "the squirrel":
+            check(Cfg.SOIL_Y - game.squirrel.h - moon_jump[0] > 0.0, "...without leaving the screen")
+    game.run = 19
+    _quiet(game)
+    check(not game.background.moon and not game.clouds.is_empty(), "run 19 is back on earth, with its clouds")
+    check(Cfg.gravity_scale == 1.0 and Game.kinds_for_run(19).has("bird") and Game.kinds_for_run(19).has("ptero"), "...its usual gravity and its birds")
 
     print("Diver Armor")
     game.new_game()

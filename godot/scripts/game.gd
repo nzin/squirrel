@@ -92,6 +92,14 @@ const TERRAIN := {
 }
 const TERRAIN_ORDER: Array[String] = ["puddle", "garden", "stairs", "lake", "bridge"]  # the first ones of a run; then at random
 
+## The moon runs (16-18, no later cycle): the background is the surface of the moon under a starry
+## sky (see Background.set_moon), with no clouds, no trees and no flying animals, under a lighter
+## gravity (Cfg.MOON_GRAVITY). The ground opponents and the bosses follow the cycle; the pickups that
+## ride clouds elsewhere float above the ground.
+const MOON_FROM_RUN := 16
+const MOON_TO_RUN := 18
+const MOON_PICKUP_Y := 320.0 # top of a pickup floating over the moon: a jump from the ground reaches it
+
 ## The content (casts, night mode) goes in cycles of CYCLE_RUNS runs: run 13 is like run 1, run 24
 ## like run 12 (night, cyclops). The difficulty keeps rising with the real run number (armor, speed).
 const CYCLE_RUNS := 12
@@ -126,6 +134,7 @@ const RUN_KINDS := [
 const NIGHT_KINDS := {10: ["skunk"], 11: ["beaver"], 12: ["beaver"]}
 const RUN_KIND_FALLBACK := {"owl": "ptero", "bee": "beaver", "raccoon": "croco"}
 const WATER_KIND_SWAP := {"mole": "spaceman", "skunk": "croco"}  # who takes whose place in the water runs
+const MOON_KIND_SWAP := {"mole": "spaceman", "skunk": "space_skunk"}  # ...and on the moon
 
 const LAYERS := ["water", "torches", "trees", "planks", "ground", "air", "lit", "clouds", "front", "rainbow", "boxes", "popups", "player", "shots"]
 
@@ -332,10 +341,13 @@ static func kinds_for_run(run_number: int, available := Callable()) -> Array[Str
         out.append("snake")
     var table: Array = NIGHT_KINDS[cycle] if NIGHT_KINDS.has(cycle) else RUN_KINDS[(cycle - 1) % RUN_KINDS.size()]
     for entry: String in table:
-        var k: String = WATER_KIND_SWAP.get(entry, entry) if Game.is_water_run(run_number) else entry
+        var swap: Dictionary = WATER_KIND_SWAP if Game.is_water_run(run_number) else (MOON_KIND_SWAP if Game.is_moon_run(run_number) else {})
+        var k: String = swap.get(entry, entry)
         var kind: String = k if available.call(k) else RUN_KIND_FALLBACK.get(k, k)
         if not out.has(kind):
             out.append(kind)
+    if Game.is_moon_run(run_number):  # nothing flies up there: no bird, pterodactyl, owl or bee
+        return out.filter(func(k: String) -> bool: return not Enemy.KINDS[k]["air"])
     return out
 
 
@@ -351,6 +363,10 @@ static func is_night(run_number: int) -> bool:
 
 static func is_water_run(run_number: int) -> bool:
     return run_number >= WATER_FROM_RUN and run_number <= WATER_TO_RUN
+
+
+static func is_moon_run(run_number: int) -> bool:
+    return run_number >= MOON_FROM_RUN and run_number <= MOON_TO_RUN
 
 
 static func is_boss_run(run_number: int) -> bool:
@@ -443,6 +459,8 @@ func start_run() -> void:
     squirrel.armor_frac = 1.0
     bees.reset()
     _update_bees(0.0)
+    Cfg.gravity_scale = Cfg.MOON_GRAVITY if Game.is_moon_run(run) else 1.0
+    background.set_moon(Game.is_moon_run(run))
     background.set_scroll(0.0)
 
 
@@ -1256,24 +1274,33 @@ func _respawn() -> void:
 
 
 ## The cloud rows of run `run_number`, highest first. The water runs have a single one, which their
-## level 2 platforms lead up to.
+## level 2 platforms lead up to. The moon runs have none.
 static func cloud_rows(run_number: int) -> Array:
+    if Game.is_moon_run(run_number):
+        return []
     return [Cfg.WATER_CLOUD_ROW] if Game.is_water_run(run_number) else Cfg.CLOUD_ROWS
 
 
-## The 1UP heart rides in on the top cloud row.
+## The 1UP heart rides in on the top cloud row (on the moon it floats above the ground).
 func _spawn_life_pickup() -> void:
     if life_spawned or scroll_offset < next_life:
         return
-    var candidates: Array[Cloud] = []
-    for c in clouds:
-        if c.active and c.y == Game.cloud_rows(run)[0] and c.x >= Cfg.SCREEN_W and not _cloud_holds(c, rainbows):
-            candidates.append(c)
-    if candidates.is_empty():
-        return
-    var c: Cloud = candidates[randi() % candidates.size()]
+    var at: Vector2
+    if Game.is_moon_run(run):
+        if not _moon_spot_free(rainbows):
+            return
+        at = Vector2(Cfg.SPAWN_X, MOON_PICKUP_Y)
+    else:
+        var candidates: Array[Cloud] = []
+        for c in clouds:
+            if c.active and c.y == Game.cloud_rows(run)[0] and c.x >= Cfg.SCREEN_W and not _cloud_holds(c, rainbows):
+                candidates.append(c)
+        if candidates.is_empty():
+            return
+        var c: Cloud = candidates[randi() % candidates.size()]
+        at = Vector2(c.x + int(c.w / 2.0) - 17.0, c.y - 40.0)
     var lp := LifePickup.new()
-    lp.place_on(c.x + int(c.w / 2.0) - 17.0, c.y - 40.0)
+    lp.place_on(at.x, at.y)
     layers["rainbow"].add_child(lp)
     life_pickups.append(lp)
     life_spawned = true
@@ -1308,7 +1335,7 @@ func _hud_state() -> Dictionary:
         "weapon": weapon_def["name"], "weapon_ammo": weapon_def["ammo"] * (Weapons.GUST_VOLLEYS if gusting else 1),
         "gust": gusting, "bees": loadout.bees_alive(), "bee_life": loadout.bee_life_text(), "chestnuts": loadout.stock_left("chestnut"),
         "run": run, "in_run": phase == "run",
-        "fists": loadout.fists, "lives": loadout.lives, "armored": armored, "armor_hp": armor_hp, "night": Game.is_night(run),
+        "fists": loadout.fists, "lives": loadout.lives, "armored": armored, "armor_hp": armor_hp, "night": Game.is_night(run), "moon": Game.is_moon_run(run),
         "health": health, "max_health": loadout.max_health(),
         "matrix": clampf((1.0 - Cfg.time_scale) / (1.0 - FIST_SLOW), 0.0, 1.0),
         "time_left": maxf(0.0, RUN_SECONDS - run_time), "progress": run_time / RUN_SECONDS,
@@ -1580,7 +1607,7 @@ func _spawn_phoenix() -> void:
 
 
 func _spawn_trees() -> void:
-    if Game.is_water_run(run) or scroll_offset < next_tree:  # no trees by the water
+    if Game.is_water_run(run) or Game.is_moon_run(run) or scroll_offset < next_tree:  # no trees by the water or on the moon
         return
     var min_gap := 2.0 * 60.0 / scroll_speed  # keep clear of the last box
     if scroll_offset - last_box_spawn < min_gap:
@@ -1622,8 +1649,9 @@ func _spawn_ground_enemies() -> void:
         next_croco = scroll_offset + _gap(SKUNK_SPAWN_DISTANCE if Game.is_water_run(run) else CROCO_SPAWN_DISTANCE, 1000)
     if water.any(func(wh: WaterHole) -> bool: return wh.x + wh.w > Cfg.SPAWN_X - 40.0):
         return  # nobody else walks in out of the water: they wait for dry ground
-    if run_kinds.has("skunk") and scroll_offset >= next_skunk:
-        _spawn_enemy("skunk")
+    var skunk := "space_skunk" if run_kinds.has("space_skunk") else "skunk"
+    if run_kinds.has(skunk) and scroll_offset >= next_skunk:
+        _spawn_enemy(skunk)
         next_skunk = scroll_offset + _gap(SKUNK_SPAWN_DISTANCE, 1000)
     if run_kinds.has("beaver") and scroll_offset >= next_beaver:
         _spawn_enemy("beaver")
@@ -1668,22 +1696,36 @@ func _spawn_flyers() -> void:
             _spawn_enemy("owl", 270.0)
 
 
-## 1-in-30 chance per tick, one at a time, riding in on an off-screen cloud of the lower cloud row.
+## Is there room for a floating pickup where things come in on the moon: no box and none of `others`?
+func _moon_spot_free(others: Array) -> bool:
+    var spot := Rect2(Cfg.SPAWN_X - 20.0, MOON_PICKUP_Y - 20.0, 74.0, 72.0)
+    return not (boxes + others).any(func(e: Entity) -> bool: return e.active and e.rect().intersects(spot))
+
+
+## 1-in-30 chance per tick, one at a time, riding in on an off-screen cloud of the lower cloud row
+## (on the moon: floating above the ground).
 func _spawn_rainbow() -> void:
     for r in rainbows:
         if r.active and not r.collected:
             return
     if randi_range(1, 30) != 1:
         return
-    var candidates: Array[Cloud] = []
-    for c in clouds:
-        if c.active and c.y == Game.cloud_rows(run).back() and c.x >= Cfg.SCREEN_W and not _cloud_holds(c, life_pickups):
-            candidates.append(c)
-    if candidates.is_empty():
-        return
-    var c: Cloud = candidates[randi() % candidates.size()]
+    var at: Vector2
+    if Game.is_moon_run(run):
+        if not _moon_spot_free(life_pickups):
+            return
+        at = Vector2(Cfg.SPAWN_X, MOON_PICKUP_Y)
+    else:
+        var candidates: Array[Cloud] = []
+        for c in clouds:
+            if c.active and c.y == Game.cloud_rows(run).back() and c.x >= Cfg.SCREEN_W and not _cloud_holds(c, life_pickups):
+                candidates.append(c)
+        if candidates.is_empty():
+            return
+        var c: Cloud = candidates[randi() % candidates.size()]
+        at = Vector2(c.x + int(c.w / 2.0) - 15.0, c.y - 30.0)
     var r := RainbowAcorn.new()
-    r.place(c.x + int(c.w / 2.0) - 15.0, c.y - 30.0)
+    r.place(at.x, at.y)
     layers["rainbow"].add_child(r)
     rainbows.append(r)
 

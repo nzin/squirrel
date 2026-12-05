@@ -35,6 +35,15 @@ const KINDS := {
         "interval": 1.5, "random_frames": true, "forward": 0.0, "fall_vx": -2.5,
         "shoot": "gas", "shoot_from": 3,
     },
+    # The skunk of the moon runs, its head in a glass space helmet (made by tools/make_space_skunk_art.py
+    # from the skunk's frames, hence a little wider and taller). Otherwise it is the skunk.
+    "space_skunk": {
+        "hit": Rect2(0.03, 0.51, 0.86, 0.45), "coins": 3,
+        "w": 87.0, "h": 83.0, "air": false, "hp": 1,
+        "frames": ["space_skunk_1.png", "space_skunk_2.png", "space_skunk_3.png"],
+        "interval": 1.5, "random_frames": true, "forward": 0.0, "fall_vx": -2.5,
+        "shoot": "gas", "shoot_from": 3,
+    },
     "beaver": {
         "hit": Rect2(0.06, 0.14, 0.91, 0.84), "coins": 5,
         "w": 90.0, "h": 40.0, "air": false, "hp": 2,
@@ -56,7 +65,7 @@ const KINDS := {
         "interval": 0.0, "random_frames": false, "forward": 0.0, "fall_vx": -2.5,
         "ai": "burrow",
     },
-    # The spaceman (water runs, in the mole's place; see _update_spaceman). Frames 1-4: walking, 5-8:
+    # The spaceman (water and moon runs, in the mole's place; see _update_spaceman). Frames 1-4: walking, 5-8:
     # jumping, 9-12: running and shooting. Its art is licensed and local-only
     # (godot/private/spaceman_1..12.png); without it the spaceman is drawn.
     "spaceman": {
@@ -899,10 +908,10 @@ func _update_spaceman(scroll_speed: float, delta: float, target: Rect2) -> void:
             x -= scroll_speed
             x -= _leap_speed * ts
             _feet_before = y + h
-            vy += SPACE_GRAVITY * ts
+            vy += SPACE_GRAVITY * Cfg.gravity_scale * ts
             y += vy * ts
             ai_timer += ts  # (in ticks)
-            var u := ai_timer / _leap_ticks
+            var u := ai_timer * Cfg.gravity_scale / _leap_ticks  # (a lighter gravity makes it last longer)
             var pose := SPACE_JUMP_FIRST + (0 if u < 0.15 else (1 if u < 0.45 else (2 if u < 0.75 else 3)))
             if frame_idx != pose:
                 _show_frame(pose)
@@ -1040,7 +1049,7 @@ func _update_hopper(scroll_speed: float, delta: float) -> void:
         return
     x += _forward()
     if ai_state == "air":
-        vy += Cfg.GRAVITY * ts
+        vy += Cfg.GRAVITY * Cfg.gravity_scale * ts
         y += vy * ts
         x += HOP_FORWARD * speed_mult * ts
         if y >= base_y:
@@ -1311,7 +1320,7 @@ func _update_defeated(scroll_speed: float) -> void:
             _show_frame(1)
         if swim_depth > 0.0:
             _leave_water()
-    fall_vy += Cfg.GRAVITY * ts
+    fall_vy += Cfg.GRAVITY * Cfg.gravity_scale * ts
     y += fall_vy * ts
     x += cfg["fall_vx"] * ts
     if kind == "mole":

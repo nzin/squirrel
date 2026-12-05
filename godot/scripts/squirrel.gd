@@ -158,7 +158,7 @@ func update(boxes: Array, clouds: Array) -> void:
         on_platform = stands_on(clouds) or stands_on(boxes)
     var ts := Cfg.time_scale
     if not on_platform:
-        velocity_y += Cfg.GRAVITY * ts
+        velocity_y += Cfg.GRAVITY * Cfg.gravity_scale * ts
 
     var new_y := y + velocity_y * ts
 
