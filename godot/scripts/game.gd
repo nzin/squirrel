@@ -11,7 +11,7 @@ extends Node2D
 const MENU_DELAY := 3.0      # seconds of "GAME OVER" before the menu appears
 const RUN_SECONDS := 60.0
 const BOSS_EVERY := 3        # every 3rd run ends with a boss
-const BOSS_AMMO := 12        # acorns topped up to this when the boss arrives
+const BOSS_AMMO := 18        # acorns topped up to this when the boss arrives
 const RUN_BONUS_PER_RUN := 5 # completion bonus = this x run number (coins)
 const COMPLETE_DELAY := 1.8  # "RUN COMPLETE" banner time before the fade
 const RESPAWN_DELAY := 1.4   # seconds lying down before getting back up (lives left)

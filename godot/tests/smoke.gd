@@ -1639,7 +1639,7 @@ func _initialize() -> void:
         boss_kinds.append(bb.kind)
         check(bb.rect().size.y <= 125.0 and bb.hp >= 10, "boss %s (tier %d) is jumpable (%.0f px tall) and tough (%d hp)" % [bb.kind, tier, bb.rect().size.y, bb.hp])
     check(boss_kinds == ["boss_beaver", "boss_boar", "boss_virus", "boss_cyclop", "boss_beaver", "boss_boar", "boss_virus", "boss_cyclop"], "bosses cycle beaver, boar, virus monster, cyclops %s" % [boss_kinds])
-    check(Enemy.create_boss(3, 0.0, 0.0).kind == "boss_cyclop" and Enemy.create_boss(3, 0.0, 0.0).hp == 24 and Enemy.create_boss(7, 0.0, 0.0).hp == 28, "the cyclops (run 12) has 24 hp, 4 more on the next cycle")
+    check(Enemy.create_boss(3, 0.0, 0.0).kind == "boss_cyclop" and Enemy.create_boss(3, 0.0, 0.0).hp == 36 and Enemy.create_boss(7, 0.0, 0.0).hp == 42, "the cyclops (run 12) has 36 hp, 6 more on the next cycle")
     game.new_game()
     game.run = 12
     game.start_run()
