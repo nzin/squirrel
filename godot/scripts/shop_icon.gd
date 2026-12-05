@@ -22,12 +22,12 @@ func _draw() -> void:
         "matrix":
             _draw_matrix()
         "acorn":
-            _draw_acorn(Vector2(size.x * 0.5, size.y * 0.5), 1.0, Color8(176, 118, 56), Color8(112, 74, 36))
+            _draw_regular_acorn(Vector2(size.x * 0.5, size.y * 0.5), 1.0)
         "spread":  # three acorns in a fan
             for k: int in [0, 2, 1]:  # (the middle one last: in front)
                 var ang := (k - 1) * 0.7
                 draw_set_transform(Vector2(size.x * (0.5 + 0.3 * (k - 1)), size.y * (0.52 + 0.06 * absf(k - 1.0))), ang)
-                _draw_acorn(Vector2.ZERO, 0.66, Color8(176, 118, 56), Color8(112, 74, 36))
+                _draw_regular_acorn(Vector2.ZERO, 0.66)
             draw_set_transform(Vector2.ZERO)
         "homing":  # a blue acorn with a curling trail
             _draw_acorn(Vector2(size.x * 0.6, size.y * 0.56), 0.8, Color8(90, 140, 225), Color8(45, 80, 150))
@@ -98,6 +98,16 @@ func _draw_matrix() -> void:
                     draw_line(Vector2(x - u, y), Vector2(x - u, y + u * 2.4), tone, 1.2)
                     draw_line(Vector2(x - u, y + u * 1.2), Vector2(x + u, y + u * 1.2), tone, 1.2)
                     draw_line(Vector2(x + u, y), Vector2(x + u, y + u * 2.4), tone, 1.2)
+
+
+## The regular acorn centred on `c`: the local picture, else the drawn brown one.
+func _draw_regular_acorn(c: Vector2, k: float) -> void:
+    var art := Shot.acorn_art(true)
+    if art == null:
+        _draw_acorn(c, k, Color8(176, 118, 56), Color8(112, 74, 36))
+        return
+    var side := Vector2(size.x * art.get_width() / art.get_height(), size.x) * k
+    draw_texture_rect(art, Rect2(c - side / 2.0, side), false)
 
 
 ## An acorn centred on `c` (the icon's middle, or the origin of a rotated transform); `k` scales it.

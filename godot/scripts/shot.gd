@@ -20,6 +20,12 @@ const STEEL := Color8(150, 175, 185)
 const STEEL_DARK := Color8(25, 25, 30)
 static var _harpoon_art: Texture2D = null
 static var _harpoon_checked := false
+## Optional licensed pictures of the regular acorn, local-only too: lying flat (thrown) and
+## tilted (popping out of a box, shop icons). Without them the acorn is drawn in code.
+const ACORN_FLAT_ART := "res://private/acorn_flat.png"
+const ACORN_TILTED_ART := "res://private/acorn_tilted.png"
+const ACORN_ART_HEIGHT := 22.0  # drawn height of either picture (the hitbox stays 15 x 20)
+static var _acorn_art := {}     # path -> texture (kept: a drawn texture must stay referenced)
 const BLAST_TICKS := 14
 const CHESTNUT_BOUNCES := 3       # it explodes on the third bounce
 const PINECONE_BOUNCE_VY := -4.0  # the pinecone bounces as low as its first lob (32 px): it never skips over a ground opponent
@@ -142,6 +148,24 @@ static func harpoon_art() -> Texture2D:
         if ResourceLoader.exists(HARPOON_ART):
             _harpoon_art = load(HARPOON_ART)
     return _harpoon_art
+
+
+## The optional picture of the regular acorn, or null when the local art is absent.
+static func acorn_art(tilted := false) -> Texture2D:
+    var path := ACORN_TILTED_ART if tilted else ACORN_FLAT_ART
+    if not _acorn_art.has(path):
+        _acorn_art[path] = load(path) if ResourceLoader.exists(path) else null
+    return _acorn_art[path]
+
+
+## The regular acorn, centred in an `aw` x `ah` box: the local picture, else the drawn one.
+static func draw_regular_acorn(ci: CanvasItem, aw: float, ah: float, tilted := false) -> void:
+    var art := acorn_art(tilted)
+    if art == null:
+        draw_acorn(ci, aw, ah)
+        return
+    var size := Vector2(ACORN_ART_HEIGHT * art.get_width() / art.get_height(), ACORN_ART_HEIGHT)
+    ci.draw_texture_rect(art, Rect2((Vector2(aw, ah) - size) / 2.0, size), false)
 
 
 ## The optional ground-burst frames, or [] when the local art is absent.
@@ -323,7 +347,7 @@ func _draw() -> void:
         return
     match kind:
         "acorn":
-            Shot.draw_acorn(self, w, h)
+            Shot.draw_regular_acorn(self, w, h)
         "homing":
             Shot.draw_acorn(self, w, h, Color8(70, 120, 200), Color8(40, 70, 130))
         "chestnut":
@@ -357,7 +381,7 @@ func _draw_harpoon() -> void:
         draw_polyline(PackedVector2Array([tip[0], tip[1], tip[2], tip[3], tip[0]]), STEEL_DARK, 2.0)
 
 
-## Shared by thrown acorns and the PopupAcorn that flies out of boxes.
+## A drawn acorn: the fallback of the regular one, and the tinted homing acorn and raccoon nut.
 static func draw_acorn(ci: CanvasItem, aw: float, ah: float, body := BODY, cap := CAP) -> void:
     Shot.fill_ellipse(ci, Vector2(aw / 2.0, ah / 2.0), aw / 2.0, ah / 2.0, body)
     ci.draw_arc(Vector2(aw / 2.0, ah / 4.0), (aw + 4.0) / 2.0, PI, TAU, 16, cap, 3.0)
