@@ -13,6 +13,9 @@ var carried_acorns := Weapons.START_AMMO  # acorns left at the end of a run: the
 var fists := 0       # Matrix Fist charges in the bag (each use consumes one)
 var lives := Weapons.START_LIVES
 var armor_ready := false  # Diver Armor bought: it is worn (and spent) by the next run
+var gust := false    # Acorn Gust bought: acorn throws come several times in a row
+var bee_level := 0   # times the Bee Protectors were bought: the damage one touch of a bee does
+var bee_hp: Array[int] = [0, 0, 0]  # life points left of each protector bee; wounds last from run to run
 
 
 func add_coins(n: int) -> void:
@@ -109,6 +112,40 @@ func buy_fist() -> bool:
     coins -= Weapons.FIST_PRICE
     fists += Weapons.FIST_PACK
     return true
+
+
+## Buy the Acorn Gust. False when too expensive or already owned.
+func buy_gust() -> bool:
+    if gust or coins < Weapons.GUST_PRICE:
+        return false
+    coins -= Weapons.GUST_PRICE
+    gust = true
+    return true
+
+
+## Whether throwing the weapon `id` comes as a gust (a consumable throws plain acorns on that key).
+func gusts(id: String) -> bool:
+    return gust and (Weapons.GUST_WEAPONS.has(id) or Weapons.DEFS[id].has("stock"))
+
+
+## Buy the Bee Protectors, or reinforce them: more life for every bee and 1 more damage.
+func buy_bees() -> bool:
+    if coins < Weapons.BEE_PRICE:
+        return false
+    coins -= Weapons.BEE_PRICE
+    bee_level += 1
+    for i in bee_hp.size():
+        bee_hp[i] += Weapons.BEE_HP
+    return true
+
+
+func bees_alive() -> int:
+    return bee_hp.filter(func(n: int) -> bool: return n > 0).size()
+
+
+## "10/7/0": the life points of the bees.
+func bee_life_text() -> String:
+    return "/".join(bee_hp.map(func(n: int) -> String: return str(n)))
 
 
 ## Buy the Diver Armor for the next run. False when too expensive or already waiting.

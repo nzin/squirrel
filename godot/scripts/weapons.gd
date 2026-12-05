@@ -38,6 +38,18 @@ const FIST_DAMAGE := 3   # per hit; every enemy / tree on the way is hit once pe
 ## whole next run). Each hit costs 1 point; at 0 the armor breaks and the run goes on without it.
 const ARMOR_PRICE := 60
 const ARMOR_HP := 30
+## Acorn Gust: bought once, kept for the whole game. Every throw of one of GUST_WEAPONS (the acorns)
+## is fired GUST_VOLLEYS times in a row, GUST_GAP seconds apart; each volley costs its ammo.
+const GUST_PRICE := 100
+const GUST_VOLLEYS := 3
+const GUST_GAP := 0.1
+const GUST_WEAPONS: Array[String] = ["acorn", "spread", "homing"]
+## Bee Protectors: BEE_COUNT small bees circle the squirrel for the rest of the game. When a bee and an
+## opponent touch, the bee loses 1 life point and the opponent as many as the times the item was bought.
+## Each purchase gives every bee BEE_HP more life points (a fallen one comes back with them).
+const BEE_PRICE := 120
+const BEE_COUNT := 3
+const BEE_HP := 10
 ## Lives: you start a game with 3 and can hold at most 6.
 const START_LIVES := 3
 const MAX_LIVES := 6

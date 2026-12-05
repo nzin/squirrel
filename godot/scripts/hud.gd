@@ -34,6 +34,8 @@ var health_label: Label
 var fist_icon: FistIcon
 var fist_label: Label
 var chestnut_icon: ChestnutIcon
+var bee_icon: BeeIcon
+var bee_label: Label
 var chestnut_label: Label
 var flash_rect: ColorRect
 var matrix_tint: ColorRect
@@ -91,7 +93,9 @@ func _ready() -> void:
     fist_label = _label("", 24, Color.BLACK, 42, 130, HORIZONTAL_ALIGNMENT_LEFT, 200)
     chestnut_icon = ChestnutIcon.new(26.0)
     chestnut_label = _label("", 24, Color.BLACK, 42, 158, HORIZONTAL_ALIGNMENT_LEFT, 200)
-    for n: Node in [score_label, acorn_label, coin_label, coin_icon, weapon_label, run_label, health_icon, health_label, fist_icon, fist_label, chestnut_icon, chestnut_label]:
+    bee_icon = BeeIcon.new(26.0)
+    bee_label = _label("", 24, Color.BLACK, 42, 186, HORIZONTAL_ALIGNMENT_LEFT, 200)
+    for n: Node in [score_label, acorn_label, coin_label, coin_icon, weapon_label, run_label, health_icon, health_label, fist_icon, fist_label, chestnut_icon, chestnut_label, bee_icon, bee_label]:
         add_child(n)
     # one small squirrel per life
     for i in Weapons.MAX_LIVES:
@@ -164,7 +168,10 @@ func refresh(st: Dictionary) -> void:
     if st.get("armored", false):  # the armor's gun: no weapon switching
         weapon_label.text = "%s %d/%d  (%s)" % [Lang.t("Diver Armor"), st.get("armor_hp", 0), Weapons.ARMOR_HP, Lang.t("%s (%d ammo)", [Lang.t(st["weapon"]), st["weapon_ammo"]])]
     else:
-        weapon_label.text = Lang.t("%s (%d ammo)  [Q]", [Lang.t(st["weapon"]), st["weapon_ammo"]])
+        var weapon_name := Lang.t(st["weapon"])
+        if st.get("gust", false):
+            weapon_name = Lang.t("%s + Gust", [weapon_name])
+        weapon_label.text = Lang.t("%s (%d ammo)  [Q]", [weapon_name, st["weapon_ammo"]])
     var chestnuts: int = st["chestnuts"]
     chestnut_icon.visible = in_run and chestnuts > 0 and not in_shop
     chestnut_label.visible = chestnut_icon.visible
@@ -173,6 +180,12 @@ func refresh(st: Dictionary) -> void:
     chestnut_icon.position = Vector2(10, row_y)
     chestnut_label.position = Vector2(42, row_y)
     flash_rect.color.a = st["flash"]
+    bee_icon.visible = in_run and st.get("bees", 0) > 0 and not in_shop
+    bee_label.visible = bee_icon.visible
+    bee_label.text = st.get("bee_life", "")
+    var bee_y := row_y + (28.0 if chestnuts > 0 else 0.0)  # under whatever counters there are
+    bee_icon.position = Vector2(10, bee_y)
+    bee_label.position = Vector2(42, bee_y)
 
     var fists: int = st["fists"]
     health_icon.visible = in_run and not in_shop
@@ -192,7 +205,7 @@ func refresh(st: Dictionary) -> void:
     bar_bottom.position.y = Cfg.SCREEN_H - LETTERBOX * m
     # black HUD text would vanish on the black cinematic bars
     var ink := Color.WHITE if (m > 0.35 or st.get("night", false)) else Color.BLACK
-    for l: Label in [score_label, acorn_label, weapon_label, run_label, health_label, fist_label, chestnut_label]:
+    for l: Label in [score_label, acorn_label, weapon_label, run_label, health_label, fist_label, chestnut_label, bee_label]:
         l.add_theme_color_override("font_color", ink)
 
     run_label.visible = in_run
@@ -305,22 +318,22 @@ func _shop_screen(st: Dictionary) -> void:
     for i in rows.size():
         var row: Dictionary = rows[i]
         var sel: bool = i == st["shop_selection"]
-        var y := 124.0 + i * 31.0
+        var y := 120.0 + i * 27.0
         var col := Color.YELLOW if sel else Color.WHITE
         if row["id"] == Shop.NEXT_RUN_ROW:
             y += 10.0
             col = Color(0.5, 1.0, 0.5) if not sel else Color.YELLOW
-        elif row["status"] == Lang.t("EQUIPPED"):
+        elif row["status"] == Lang.t("EQUIPPED") or row.get("active", false):
             col = Color(0.5, 1.0, 0.5)
         elif not row["enabled"]:  # cannot pay: grayed out, the cursor skips it
             col = Color(0.45, 0.42, 0.4)
         if sel:
-            menu_root.add_child(_rect(Color(1, 1, 1, 0.12), 36, y - 1, SHELF_W - 16, 29))
+            menu_root.add_child(_rect(Color(1, 1, 1, 0.12), 36, y + 2, SHELF_W - 16, 27))
             menu_root.add_child(_label(">", 24, Color.YELLOW, 40, y, HORIZONTAL_ALIGNMENT_LEFT, 24))
         var icon := _shop_icon(row["id"])  # in front of the name (a column of its own)
         if icon != null:
             icon.position = Vector2(66.0, y + 3.0)
-            icon.modulate = Color(1, 1, 1, 1.0 if row["enabled"] else 0.45)
+            icon.modulate = Color(1, 1, 1, 1.0 if row["enabled"] or row.get("active", false) else 0.45)
             menu_root.add_child(icon)
         menu_root.add_child(_label(row["name"], 22, col, 94, y, HORIZONTAL_ALIGNMENT_LEFT, 412))
         menu_root.add_child(_label(row["status"], 22, col, 450, y, HORIZONTAL_ALIGNMENT_RIGHT, 140))
@@ -352,8 +365,12 @@ func _shop_icon(row_id: String) -> Control:
             return ShopIcon.new("pinecone")
         "chestnut":
             return ChestnutIcon.new(22.0)
+        Shop.GUST_ROW:
+            return ShopIcon.new("gust")
         Shop.FIST_ROW:
             return ShopIcon.new("matrix")
+        Shop.BEE_ROW:
+            return BeeIcon.new(22.0)
         Shop.ARMOR_ROW:
             return ShopIcon.new("helmet")
         Shop.LIFE_ROW:

@@ -4,7 +4,9 @@ extends RefCounted
 ## final "start next run" row. Pure functions over a Loadout (testable without UI).
 
 const HEALTH_ROW := "more_health"
+const GUST_ROW := "acorn_gust"
 const FIST_ROW := "matrix_fist"
+const BEE_ROW := "bee_protectors"
 const LIFE_ROW := "extra_life"
 const ARMOR_ROW := "diver_armor"
 const NEXT_RUN_ROW := "next_run"
@@ -48,6 +50,13 @@ static func rows(p: Loadout, next_run: int, next_is_boss: bool) -> Array[Diction
             "detail": "%s  %s" % [Lang.t(d["desc"]), cost],
             "enabled": p.owns(id) or p.coins >= d["price"],
         })
+    out.append({  # not a weapon of its own: it goes on top of the acorn ones
+        "id": GUST_ROW, "name": Lang.t("Acorn Gust"),
+        "status": Lang.t("OWNED") if p.gust else Lang.t("%d coins", [Weapons.GUST_PRICE]),
+        "detail": Lang.t("Whole game: every acorn shot (plain, triple, homing) fires 3 times in a row. Each volley costs its acorns."),
+        "enabled": not p.gust and p.coins >= Weapons.GUST_PRICE,
+        "active": p.gust,
+    })
     var fist_name := Lang.t("Matrix Fist")
     out.append({
         "id": FIST_ROW,
@@ -61,6 +70,15 @@ static func rows(p: Loadout, next_run: int, next_is_boss: bool) -> Array[Diction
         "status": Lang.t("READY") if p.armor_ready else Lang.t("%d coins", [Weapons.ARMOR_PRICE]),
         "detail": Lang.t("Next run only: 30 health points (1 per hit), but you cannot jump. You throw harpoons (1 acorn each)."),
         "enabled": not p.armor_ready and p.coins >= Weapons.ARMOR_PRICE,
+    })
+    var bee_name := Lang.t("Bee Protectors")
+    out.append({  # can be bought again and again
+        "id": BEE_ROW,
+        "name": "%s  x%d" % [bee_name, Weapons.BEE_COUNT] if p.bee_level == 0 else "%s  (%s)" % [bee_name, p.bee_life_text()],
+        "status": Lang.t("%d coins", [Weapons.BEE_PRICE]),
+        "detail": Lang.t("3 bees circle you, %d life points each. A touch costs the bee 1 point and the opponent 1. Buy again: +%d life, +1 damage.", [Weapons.BEE_HP, Weapons.BEE_HP]) if p.bee_level == 0
+            else Lang.t("Your bees do %d damage. Buy again: +%d life points for each and %d damage.", [p.bee_level, Weapons.BEE_HP, p.bee_level + 1]),
+        "enabled": p.coins >= Weapons.BEE_PRICE,
     })
     out.append({
         "id": LIFE_ROW, "name": Lang.t("Extra Life"),
@@ -90,10 +108,16 @@ static func activate(p: Loadout, id: String) -> String:
         if p.lives >= Weapons.MAX_LIVES:
             return Lang.t("You already have the maximum lives.")
         return Lang.t("Extra life!") if p.buy_life() else Lang.t("Not enough coins.")
+    if id == GUST_ROW:
+        if p.gust:
+            return Lang.t("You already have the Acorn Gust.")
+        return Lang.t("Bought %s!", [Lang.t("Acorn Gust")]) if p.buy_gust() else Lang.t("Not enough coins.")
     if id == ARMOR_ROW:
         if p.armor_ready:
             return Lang.t("The Diver Armor is already waiting for your next run.")
         return Lang.t("Diver Armor ready for your next run!") if p.buy_armor() else Lang.t("Not enough coins.")
+    if id == BEE_ROW:
+        return Lang.t("Bought %s!", [Lang.t("Bee Protectors")]) if p.buy_bees() else Lang.t("Not enough coins.")
     if id == FIST_ROW:
         return Lang.t("Bought %s!", [Lang.t("Matrix Fist")]) if p.buy_fist() else Lang.t("Not enough coins.")
     if id == HEALTH_ROW:

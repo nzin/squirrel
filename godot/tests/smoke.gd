@@ -201,6 +201,261 @@ func _test_alien(game: Node) -> void:
     game.new_game()
 
 
+## `n` frames with nothing around.
+func _gust_frames(game: Node, n: int) -> void:
+    for i in n:
+        game.frame(1.0 / 60.0)
+
+
+## A fresh quiet run with the Acorn Gust, `weapon` in hand and `ammo` acorns.
+func _gust_world(game: Node, weapon: String, ammo: int) -> void:
+    game.new_game()
+    game.loadout.gust = true
+    _quiet(game)
+    game.weapon = weapon
+    game.acorns = ammo
+
+
+func _test_acorn_gust(game: Node) -> void:
+    print("acorn gust")
+    game.new_game()
+    var p: Loadout = game.loadout
+    var row := func() -> Dictionary:
+        return game._shop_rows().filter(func(r: Dictionary) -> bool: return r["id"] == Shop.GUST_ROW)[0]
+    check(not p.gust, "a new game has no Acorn Gust")
+    p.coins = 99
+    check(not row.call()["enabled"] and Shop.activate(p, Shop.GUST_ROW) == "Not enough coins." and not p.gust and p.coins == 99, "the Acorn Gust cannot be had for 99 coins")
+    p.coins = 130
+    check(row.call()["enabled"] and row.call()["status"] == "100 coins", "...it costs 100")
+    check(Shop.activate(p, Shop.GUST_ROW) == "Bought Acorn Gust!" and p.gust and p.coins == 30 and p.equipped == "acorn", "buying it keeps the weapon in hand")
+    p.coins = 500
+    check(Shop.activate(p, Shop.GUST_ROW) == "You already have the Acorn Gust." and p.coins == 500 and not row.call()["enabled"] and row.call()["status"] == "OWNED", "...and is bought only once")
+    game.start_run()
+    game.start_run()
+    check(game.loadout.gust, "...and stays for the following runs")
+
+    _gust_world(game, "acorn", 10)
+    game.do_throw()
+    check(game.shots.size() == 1 and game.acorns == 9, "one throw: the first acorn leaves at once")
+    _gust_frames(game, 4)
+    check(game.shots.size() == 1, "...the next one is not simultaneous")
+    _gust_frames(game, 5)
+    check(game.shots.size() == 2 and game.acorns == 8, "...it follows shortly")
+    _gust_frames(game, 30)
+    check(game.shots.size() == 3 and game.acorns == 7 and game.gust_queue.is_empty(), "3 acorns in a row, 3 ammo, then it stops")
+    check(game.shots[0].x > game.shots[1].x and game.shots[1].x > game.shots[2].x, "...one behind the other")
+    var hud: Dictionary = game._hud_state()
+    check(hud["gust"] and hud["weapon_ammo"] == 3, "the HUD shows what a gust costs")
+
+    _gust_world(game, "spread", 20)
+    game.do_throw()
+    check(game.shots.size() == 3, "with Triple Acorn: a fan at once")
+    _gust_frames(game, 30)
+    check(game.shots.size() == 9 and game.acorns == 11, "...three fans in a row: 9 acorns for 9 ammo")
+    check(game._hud_state()["weapon_ammo"] == 9, "...as the HUD says")
+
+    _gust_world(game, "spread", 4)
+    game.do_throw()
+    _gust_frames(game, 30)
+    check(game.shots.size() == 4 and game.acorns == 0 and game.gust_queue.is_empty(), "short of ammo: a fan, a single acorn, and no third volley")
+
+    _gust_world(game, "homing", 10)
+    game.do_throw()
+    _gust_frames(game, 30)
+    check(game.shots.size() == 3 and game.acorns == 4, "the Homing Acorn gusts too")
+
+    _gust_world(game, "chestnut", 10)
+    game.do_throw()
+    _gust_frames(game, 30)
+    check(game.shots.size() == 3 and game.acorns == 7, "with chestnuts equipped the throw key gusts plain acorns")
+
+    for other: String in ["boomerang", "pinecone"]:
+        _gust_world(game, other, 10)
+        game.do_throw()
+        _gust_frames(game, 20)
+        check(game.shots.size() == 1 and game.gust_queue.is_empty() and not game._hud_state()["gust"], "%s is thrown once" % other)
+
+    game.new_game()
+    game.loadout.gust = true
+    game.loadout.armor_ready = true
+    _quiet(game)
+    game.acorns = 10
+    game.do_throw()
+    _gust_frames(game, 20)
+    check(game.armored and game.shots.size() == 1 and game.acorns == 9, "the diver's harpoon is fired once")
+
+    _gust_world(game, "acorn", 10)
+    game.do_throw()
+    game.do_throw()
+    _gust_frames(game, 30)
+    check(game.shots.size() == 6 and game.acorns == 4, "two quick presses: two whole gusts")
+
+    _gust_world(game, "acorn", 10)
+    game.do_throw()
+    game.pause()
+    _gust_frames(game, 30)
+    check(game.shots.size() == 1, "a paused game holds the gust")
+    game.resume()
+    _gust_frames(game, 30)
+    check(game.shots.size() == 3, "...which goes on afterwards")
+
+    _gust_world(game, "acorn", 10)
+    game.do_throw()
+    game.squirrel.game_over = true
+    _gust_frames(game, 30)
+    check(game.shots.size() <= 1 and game.acorns == 9 and game.gust_queue.is_empty(), "being knocked out cuts the gust short")
+
+    _gust_world(game, "acorn", 10)
+    game.do_throw()
+    game.start_run()
+    check(game.gust_queue.is_empty(), "nothing is left over for the next run")
+    game.new_game()
+    check(not game.loadout.gust, "a new game loses the Acorn Gust")
+    Lang.current = "fr"
+    check(Lang.t("Acorn Gust") == "Rafale de glands" and Lang.t("%s + Gust", ["Gland"]) == "Gland + rafale" and row.call()["detail"].begins_with("Pour toute"), "the Acorn Gust is translated")
+    Lang.current = "en"
+
+
+## A fresh quiet run with the Bee Protectors bought `times` times.
+func _bee_world(game: Node, times: int) -> void:
+    game.new_game()
+    game.loadout.coins = Weapons.BEE_PRICE * times
+    for i in times:
+        game.loadout.buy_bees()
+    _quiet(game)
+
+
+## A skunk tough enough to outlast several touches.
+func _tough(e: Enemy) -> Enemy:
+    e.hp = 20
+    e.max_hp = 20
+    return e
+
+
+## An opponent put right on bee `i`.
+func _on_bee(game: Node, kind: String, i: int) -> Enemy:
+    var e: Enemy = game._spawn_enemy(kind)
+    var by: Vector2 = game.bees.bee_position(i) - e.rect().get_center()
+    e.x += by.x
+    e.y += by.y
+    e.prev_x = e.x
+    return e
+
+
+func _test_bee_protectors(game: Node) -> void:
+    print("bee protectors")
+    game.new_game()
+    var p: Loadout = game.loadout
+    var row := func() -> Dictionary:
+        return game._shop_rows().filter(func(r: Dictionary) -> bool: return r["id"] == Shop.BEE_ROW)[0]
+    _quiet(game)
+    check(p.bee_level == 0 and p.bees_alive() == 0 and not game.bees.visible, "a new game has no bees")
+    p.coins = 119
+    check(not row.call()["enabled"] and Shop.activate(p, Shop.BEE_ROW) == "Not enough coins." and p.coins == 119, "the Bee Protectors cannot be had for 119 coins")
+    p.coins = 250
+    check(row.call()["status"] == "120 coins" and Shop.activate(p, Shop.BEE_ROW) == "Bought Bee Protectors!" and p.coins == 130, "...they cost 120")
+    check(p.bee_level == 1 and p.bee_life_text() == "10/10/10" and p.bees_alive() == 3, "3 bees of 10 life points each")
+    check(row.call()["enabled"] and row.call()["name"].contains("10/10/10"), "...and can be bought again")
+    check(Shop.activate(p, Shop.BEE_ROW) == "Bought Bee Protectors!" and p.bee_level == 2 and p.bee_life_text() == "20/20/20", "a second purchase: 10 more life points each, 2 damage")
+    p.bee_hp.assign([3, 0, 10])
+    p.coins = 120
+    p.buy_bees()
+    check(p.bee_level == 3 and p.bee_life_text() == "13/10/20", "buying again tops the wounded up and brings a fallen bee back")
+
+    _bee_world(game, 1)
+    check(game.bees.visible and game.bees.alive == [true, true, true], "the bees come out with the run")
+    game.squirrel.y = 200.0  # high up: the whole circle is clear of the ground
+    game._update_bees(0.0)
+    var mid: Vector2 = game.squirrel.rect().get_center()
+    var at: Array = [game.bees.bee_position(0), game.bees.bee_position(1), game.bees.bee_position(2)]
+    check(at.all(func(v: Vector2) -> bool: return absf(v.distance_to(mid) - BeeGuard.RADIUS) < 0.01), "they are on a circle round the squirrel")
+    check(range(3).all(func(i: int) -> bool: return absf(absf((at[i] - mid).angle_to(at[(i + 1) % 3] - mid)) - TAU / 3.0) < 0.001), "...120 degrees apart")
+    game._update_bees(0.25)
+    check(game.bees.bee_position(0).distance_to(at[0]) > 20.0 and absf(game.bees.bee_position(0).distance_to(mid) - BeeGuard.RADIUS) < 0.01, "...and fly round")
+    _bee_world(game, 1)
+    var lowest := 0.0
+    for i in 90:
+        game.frame(1.0 / 60.0)
+        for k in 3:
+            lowest = maxf(lowest, game.bees.bee_rect(k).end.y)
+    check(lowest <= Cfg.SOIL_Y + 0.01 and game.bees.visible, "on the ground they skim it instead of digging in")
+
+    _bee_world(game, 1)
+    game.loadout.bee_hp.assign([10, 0, 0])
+    var skunk := _tough(_on_bee(game, "skunk", 0))
+    var hp := skunk.hp
+    game._update_bees(0.0)
+    check(game.loadout.bee_hp[0] == 9 and skunk.hp == hp - 1, "a touch costs the bee 1 point and the opponent 1")
+    game._update_bees(0.0)
+    check(game.loadout.bee_hp[0] == 9 and skunk.hp == hp - 1, "...once, not at every tick")
+    game.bees._time += BeeGuard.REHIT
+    game._update_bees(0.0)
+    check(game.loadout.bee_hp[0] == 8 and skunk.hp == hp - 2, "...again if the contact lasts")
+
+    _bee_world(game, 3)
+    game.loadout.bee_hp.assign([10, 0, 0])
+    skunk = _tough(_on_bee(game, "skunk", 0))
+    hp = skunk.hp
+    game._update_bees(0.0)
+    check(game.loadout.bee_hp[0] == 9 and skunk.hp == hp - 3, "bought three times: 3 damage, the bee still loses 1")
+
+    _bee_world(game, 1)
+    game.loadout.bee_hp.assign([1, 0, 0])
+    var bird := _on_bee(game, "bird", 0)
+    game._update_bees(0.0)
+    check(bird.defeated and game.score == 1 and game.loadout.coins == Enemy.KINDS["bird"]["coins"], "a bee's kill pays like any other")
+    check(game.loadout.bees_alive() == 0 and not game.bees.alive[0], "a bee without life points is gone")
+    bird = _on_bee(game, "bird", 0)
+    game._update_bees(0.0)
+    check(not bird.defeated and not game.bees.visible, "...and protects no more")
+
+    _bee_world(game, 1)
+    game.loadout.bee_hp.assign([10, 0, 0])
+    bird = _on_bee(game, "bird", 0)
+    game.ridden = bird
+    game._update_bees(0.0)
+    check(not bird.defeated and game.loadout.bee_hp[0] == 10, "the bird being ridden is left alone")
+    game.ridden = null
+    var mole := _on_bee(game, "mole", 0)
+    mole.underground = true
+    bird.active = false
+    game._update_bees(0.0)
+    check(game.loadout.bee_hp[0] == 10, "a mole underground is out of reach")
+
+    _bee_world(game, 1)  # in real frames: an opponent walking in is met by the bees
+    skunk = _tough(game._spawn_enemy("skunk"))
+    skunk.x = 180.0
+    skunk.prev_x = skunk.x
+    hp = skunk.hp
+    for i in 60:
+        game.invuln_timer = 1.0
+        game.frame(1.0 / 60.0)
+    var lost: int = 30 - (game.loadout.bee_hp[0] + game.loadout.bee_hp[1] + game.loadout.bee_hp[2])
+    check(lost > 0 and hp - skunk.hp == lost, "a skunk walking through the bees loses what they lose (%d)" % lost)
+
+    var wounds: String = game.loadout.bee_life_text()
+    game.start_run()
+    check(game.loadout.bee_life_text() == wounds and game.bees.visible, "the bees keep their wounds for the next run")
+    var turn: float = game.bees.angle
+    game.pause()
+    game.frame(1.0 / 60.0)
+    check(game.bees.angle == turn, "a paused game holds them")
+    game.resume()
+    game.squirrel.game_over = true
+    game.frame(1.0 / 60.0)
+    check(not game.bees.visible, "they are hidden while the squirrel is knocked out")
+    var hud: Dictionary = game._hud_state()
+    check(hud["bees"] == 3 and hud["bee_life"] == wounds, "the HUD shows their life points")
+    game.new_game()
+    check(game.loadout.bee_level == 0 and game.loadout.bees_alive() == 0 and not game.bees.visible, "a new game loses them")
+    Lang.current = "fr"
+    check(Lang.t("Bee Protectors") == "Abeilles protectrices" and row.call()["detail"].begins_with("3 abeilles"), "the Bee Protectors are translated")
+    game.loadout.coins = 120
+    game.loadout.buy_bees()
+    check(row.call()["detail"].begins_with("Tes abeilles"), "...also once owned")
+    Lang.current = "en"
+
+
 ## Run 15 with one spaceman at `x`, about to act: `jump` says whether its first move is a jump.
 func _spaceman_world(game: Node, x: float, jump: bool) -> Enemy:
     _water_world(game, 15)
@@ -1257,6 +1512,9 @@ func _initialize() -> void:
     game.acorns = 0
     game.do_throw()
     check(game.shots.size() == 1, "no ammo at all: nothing is thrown")
+
+    _test_acorn_gust(game)
+    _test_bee_protectors(game)
 
     # boomerang: out and back, never leaves the screen, removed on return
     game.new_game()
