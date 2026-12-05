@@ -12,6 +12,7 @@ extends Entity
 ##   bomb  alien boss: dropped from its flying machine, falls and drifts forward (shoot it down); where
 ##         it hits the ground it leaves...
 ##   flames  ...a patch of fire that scrolls along with the ground (jump over it)
+##   bolt  spaceman: a fast blaster bolt aimed at the squirrel (jump, or shoot it down)
 
 const VIRUS_FLIGHT := 75.0  # physics ticks a lobbed virus stays in the air
 ## Optional licensed picture of the virus (cut from the boss art), local-only: drawn as a spiky ball otherwise.
@@ -35,6 +36,7 @@ const SPECS := {
     "virus": {"w": 40.0, "h": 40.0, "speed": 0.0, "gravity": 0.35},  # aimed lob: see setup()
     "bomb": {"w": 22.0, "h": 26.0, "speed": 2.5, "gravity": 0.3},   # dropped: drifts forward as it falls
     "flames": {"w": 46.0, "h": 30.0, "speed": 0.0, "gravity": 0.0},  # Game gives it the ground's speed
+    "bolt": {"w": 22.0, "h": 10.0, "speed": 9.0, "gravity": 0.0},   # aimed, and fast
 }
 
 var kind := "gas"
@@ -60,7 +62,7 @@ func setup(shot_kind: String, px: float, py: float, aim: Vector2) -> void:
     h = spec["h"]
     gravity = spec["gravity"]
     var speed: float = spec["speed"]
-    if kind == "fire" or kind == "fireball":
+    if kind == "fire" or kind == "fireball" or kind == "bolt":
         vx = aim.x * speed
         vy = aim.y * speed
     elif kind == "virus":  # a lob that reaches `aim` (the squirrel's feet) after VIRUS_FLIGHT ticks
@@ -143,7 +145,7 @@ func update(delta: float) -> void:
     y += vy * ts
     if x + w < -20.0 or x > Cfg.SCREEN_W + 100.0 or y > Cfg.SCREEN_H or y + h < -100.0:
         active = false
-    elif (kind == "nut" or kind == "virus") and y + h >= Cfg.SOIL_Y:
+    elif (kind == "nut" or kind == "virus" or kind == "bolt") and y + h >= Cfg.SOIL_Y:
         active = false  # splat
     elif kind == "bomb" and y + h >= Cfg.SOIL_Y:
         y = Cfg.SOIL_Y - h
@@ -173,6 +175,12 @@ func _draw() -> void:
             var spark := Vector2(w * 0.5 + 3.0 * sin(age * 30.0), 0.0)
             draw_circle(spark, 4.5 + 1.5 * sin(age * 43.0), Color(1.0, 0.6, 0.1))
             draw_circle(spark, 2.2, Color(1.0, 0.95, 0.6))
+        "bolt":  # a streak of blue light along its path
+            var along := Vector2(vx, vy).normalized()
+            draw_line(c - along * 13.0, c + along * 10.0, Color(0.2, 0.6, 1.0, 0.5), 9.0, true)
+            draw_line(c - along * 9.0, c + along * 10.0, Color8(120, 220, 255), 5.0, true)
+            draw_line(c - along * 4.0, c + along * 9.0, Color.WHITE, 2.0, true)
+            draw_circle(c + along * 9.0, 4.0 + sin(age * 40.0), Color8(210, 245, 255))
         "flames":  # three flickering tongues of fire on the ground
             for k in 3:
                 var tongue := h * (0.75 + 0.25 * sin(age * 17.0 + k * 2.4)) * (1.0 if k == 1 else 0.75)
