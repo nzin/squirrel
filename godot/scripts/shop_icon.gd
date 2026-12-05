@@ -1,7 +1,7 @@
 class_name ShopIcon
 extends Control
 ## Small icons drawn in code for the shop rows: kind is "heart", "helmet", "matrix", "acorn",
-## "spread", "homing", "pinecone" or "boomerang" (the first aid kit is HealthIcon, the chestnut ChestnutIcon).
+## "spread", "gust", "homing", "pinecone" or "boomerang" (the first aid kit is HealthIcon, the chestnut ChestnutIcon).
 
 var kind := "heart"
 
@@ -29,6 +29,11 @@ func _draw() -> void:
                 draw_set_transform(Vector2(size.x * (0.5 + 0.3 * (k - 1)), size.y * (0.52 + 0.06 * absf(k - 1.0))), ang)
                 _draw_regular_acorn(Vector2.ZERO, 0.66)
             draw_set_transform(Vector2.ZERO)
+        "gust":  # three acorns one behind the other, climbing, each with its speed line
+            for k in 3:
+                var c := Vector2(size.x * (0.18 + 0.32 * k), size.y * (0.66 - 0.16 * k))
+                draw_line(c + Vector2(-size.x * 0.16, size.y * 0.3), c + Vector2(size.x * 0.06, size.y * 0.3), Color(1, 1, 1, 0.75), maxf(1.0, size.x * 0.07))
+                _draw_regular_acorn(c, 0.55)
         "homing":  # a blue acorn with a curling trail
             _draw_acorn(Vector2(size.x * 0.6, size.y * 0.56), 0.8, Color8(90, 140, 225), Color8(45, 80, 150))
             draw_arc(Vector2(size.x * 0.4, size.y * 0.78), size.x * 0.32, PI * 0.95, PI * 1.45, 8, Color8(120, 190, 255), maxf(1.2, size.x * 0.07))

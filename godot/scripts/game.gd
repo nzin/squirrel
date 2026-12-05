@@ -140,6 +140,8 @@ var paused := false
 # --- run state ---
 var acorns := Weapons.START_AMMO
 var weapon := "acorn"          # equipped weapon id (see Weapons)
+var gust_queue: Array[Dictionary] = []  # Acorn Gust: the volleys still to come, {id, wait}
+var bees: BeeGuard             # the Bee Protectors circling the squirrel (hidden without any)
 var armored := false           # wearing the Diver Armor: no jump, harpoons, armor_hp health points
 var run_kinds: Array[String] = []  # the opponents of this run (kinds_for_run)
 var health := 1                # health points of the current life (Loadout.max_health() at its start)
@@ -258,6 +260,8 @@ func _ready() -> void:
 
     squirrel = Squirrel.new()
     layers["player"].add_child(squirrel)
+    bees = BeeGuard.new()
+    layers["player"].add_child(bees)
 
     hud = Hud.new()
     add_child(hud)
@@ -404,6 +408,7 @@ func start_run() -> void:
     shop_message = ""
 
     _clear(shots)
+    gust_queue.clear()
     _clear(boxes)
     _clear(trees)
     _clear(water)
@@ -436,6 +441,8 @@ func start_run() -> void:
     squirrel.reset()
     squirrel.set_diver(armored)
     squirrel.armor_frac = 1.0
+    bees.reset()
+    _update_bees(0.0)
     background.set_scroll(0.0)
 
 
@@ -593,17 +600,25 @@ func do_jump() -> void:
         audio.sfx("jump")
 
 
+## The throw key. With the Acorn Gust an acorn throw is followed by more volleys (see _update_gust).
 func do_throw() -> void:
     var id := weapon
     if Weapons.DEFS[id].has("stock"):
         id = "acorn"  # consumables (the exploding chestnut) have their own key, D
+    if _throw_volley(id) and loadout.gusts(id):
+        for i in range(1, Weapons.GUST_VOLLEYS):
+            gust_queue.append({"id": id, "wait": i * Weapons.GUST_GAP})
+
+
+## Throw the weapon `id` once (a plain acorn when short of ammo for it). False without any ammo.
+func _throw_volley(id: String) -> bool:
     var cost: int = Weapons.DEFS[id]["ammo"]
     if acorns < cost:
         # not enough ammo for the fancy weapon: fall back to a plain acorn
         id = "acorn"
         cost = 1
         if acorns < cost:
-            return
+            return false
     acorns -= cost
     audio.sfx("throw_" + id)
     var sx := squirrel.muzzle_x()
@@ -614,6 +629,23 @@ func do_throw() -> void:
                 _add_shot(Shot.create("acorn", sx, sy, dy))
         _:
             _add_shot(Shot.create(id, sx, sy))
+    return true
+
+
+## Acorn Gust: throw the volleys still to come as their time arrives (game time, so they slow down
+## with the world). Whatever knocks the squirrel out cuts the gust short.
+func _update_gust(gd: float) -> void:
+    if squirrel.game_over:
+        gust_queue.clear()
+        return
+    var later: Array[Dictionary] = []
+    for volley in gust_queue:
+        volley["wait"] -= gd
+        if volley["wait"] > 0.001:
+            later.append(volley)
+        else:
+            _throw_volley(volley["id"])
+    gust_queue = later
 
 
 ## D: throw one exploding chestnut from the stock (no acorn is spent). False when there is none.
@@ -1089,6 +1121,7 @@ func frame(delta: float) -> void:
         _hurt()
     _begin_game_over_if_needed()
     _check_water()
+    _update_gust(gd)
 
     var on_cloud := squirrel.velocity_y >= 0.0 and squirrel.stands_on(clouds)
     if not squirrel.game_over:
@@ -1162,6 +1195,7 @@ func frame(delta: float) -> void:
             _drop(life_pickups, lp)
     _maintain_clouds()
 
+    _update_bees(gd)  # before the hazards: a bee may fell an opponent in time
     if live:
         _check_hazards()
     _update_boxes(live)
@@ -1198,6 +1232,7 @@ func _begin_game_over_if_needed() -> void:
 
 func _respawn() -> void:
     audio.sfx("respawn")
+    gust_queue.clear()
     _end_croc()
     for wh: WaterHole in water.duplicate():  # back on dry land
         if wh.x < 420.0:
@@ -1252,6 +1287,7 @@ func _gain_life() -> void:
 
 func _hud_state() -> Dictionary:
     var weapon_def: Dictionary = Weapons.DEFS[weapon]
+    var gusting := not armored and loadout.gusts(weapon)
     var dead := phase == "run" and squirrel.game_over and loadout.lives <= 0  # out of lives
     var show_menu := paused or phase == "shop" or (dead and over_elapsed >= MENU_DELAY)
     var banner_text := ""
@@ -1269,7 +1305,8 @@ func _hud_state() -> Dictionary:
     var boss_alive := boss != null and not boss.defeated and boss.active
     return {
         "score": score, "acorns": acorns, "coins": loadout.coins, "best": profile.best_score,
-        "weapon": weapon_def["name"], "weapon_ammo": weapon_def["ammo"], "chestnuts": loadout.stock_left("chestnut"),
+        "weapon": weapon_def["name"], "weapon_ammo": weapon_def["ammo"] * (Weapons.GUST_VOLLEYS if gusting else 1),
+        "gust": gusting, "bees": loadout.bees_alive(), "bee_life": loadout.bee_life_text(), "chestnuts": loadout.stock_left("chestnut"),
         "run": run, "in_run": phase == "run",
         "fists": loadout.fists, "lives": loadout.lives, "armored": armored, "armor_hp": armor_hp, "night": Game.is_night(run),
         "health": health, "max_health": loadout.max_health(),
@@ -1800,6 +1837,28 @@ func _damage_enemy(e: Enemy, dmg: int) -> void:
         audio.sfx("coin", 0.1, -2.0)
     else:
         audio.sfx("hit")
+
+
+## Bee Protectors: the bees fly on round the squirrel; one that touches an opponent loses a life point
+## and the opponent loses as many as the times the bees were bought. Projectiles go past them, and
+## the bird the squirrel rides is left alone.
+func _update_bees(gd: float) -> void:
+    bees.visible = loadout.bees_alive() > 0 and not squirrel.game_over
+    if not bees.visible:
+        return
+    bees.update(gd, squirrel.rect().get_center(), loadout.bee_hp)
+    for i in loadout.bee_hp.size():
+        for e: Enemy in enemies:
+            if loadout.bee_hp[i] <= 0:
+                break
+            if e == ridden or not e.hittable() or not bees.can_touch(i, e) or not e.rect().intersects(bees.bee_rect(i)):
+                continue
+            bees.touched(i, e)
+            loadout.bee_hp[i] -= 1
+            if loadout.bee_hp[i] <= 0:  # its last point: it is gone
+                bees.alive[i] = false
+                _spawn_fx(bees.bee_position(i))
+            _damage_enemy(e, loadout.bee_level)
 
 
 ## The squirrel was touched by something dangerous. In the Diver Armor that costs one health
