@@ -6,6 +6,7 @@ extends RefCounted
 var coins := 0
 var owned: Array[String] = ["acorn"]
 var equipped := "acorn"
+var base_health := Weapons.START_HEALTH  # health points of a life before any upgrade (see Game.first_health)
 var health_level := 0  # "More health" levels bought in the shop: each life starts with that many extra health points
 var stock := {}      # consumable weapons (id -> throws left), bought in packs
 var carried_acorns := Weapons.START_AMMO  # acorns left at the end of a run: they carry over to the next one
@@ -65,9 +66,9 @@ func stock_left(id: String) -> int:
     return int(stock.get(id, 0)) if Weapons.DEFS[id].has("stock") else -1
 
 
-## Health points every life starts with (1, +1 per "More health" level).
+## Health points every life starts with (base_health, +1 per "More health" level).
 func max_health() -> int:
-    return Weapons.START_HEALTH + health_level
+    return base_health + health_level
 
 
 ## Price of the next "More health" level, or -1 when maxed out.

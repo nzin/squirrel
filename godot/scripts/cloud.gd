@@ -1,6 +1,6 @@
 class_name Cloud
 extends Entity
-## One-way platform. Two endless rows of these are kept scrolling (Game._maintain_clouds).
+## One-way platform. Endless rows of these are kept scrolling: two, one in the water runs (Game.cloud_rows).
 
 const CLOUD_HEIGHT := 50.0
 const IMAGES := ["cloud1.png", "cloud2.png", "cloud3.png", "cloud4.png"]

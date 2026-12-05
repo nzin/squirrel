@@ -121,6 +121,7 @@ func reset() -> void:
     velocity_y = 0.0
     is_jumping = false
     game_over = false
+    visible = true  # (the crocodile may have swallowed it)
     if sprite:
         sprite.rotation = 0.0
     sync()

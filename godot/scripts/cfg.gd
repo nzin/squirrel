@@ -16,6 +16,7 @@ const MAX_JUMP_HEIGHT := 15.0 * 15.0 / (2.0 * 0.8)  # ~140 px
 const SPAWN_X := SCREEN_W + 50  # everything spawns just off the right edge
 
 const CLOUD_ROWS := [150.0, 250.0]
+const WATER_CLOUD_ROW := 200.0  # the water runs' single row: still within a jump from a level 2 platform
 const CLOUD_SPACING := 70.0
 
 const ASSET_DIR := "res://assets/"
