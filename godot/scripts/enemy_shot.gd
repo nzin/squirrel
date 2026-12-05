@@ -9,6 +9,9 @@ extends Entity
 ##   fireball  phoenix: an aimed fireball (3 animated frames when its art is installed)
 ##   quake  cyclops boss: a low wave of rocks and dust rolling along the ground (jump over it)
 ##   virus boss: lobbed in a high arc that comes down on the squirrel (jump, or shoot it down)
+##   bomb  alien boss: dropped from its flying machine, falls and drifts forward (shoot it down); where
+##         it hits the ground it leaves...
+##   flames  ...a patch of fire that scrolls along with the ground (jump over it)
 
 const VIRUS_FLIGHT := 75.0  # physics ticks a lobbed virus stays in the air
 ## Optional licensed picture of the virus (cut from the boss art), local-only: drawn as a spiky ball otherwise.
@@ -30,6 +33,8 @@ const SPECS := {
     "quake": {"w": 64.0, "h": 36.0, "speed": 6.5, "gravity": 0.0},  # the earthquake's ground wave
     "nut":  {"w": 18.0, "h": 20.0, "speed": 7.0, "gravity": 0.0},  # thrown in a straight horizontal line
     "virus": {"w": 40.0, "h": 40.0, "speed": 0.0, "gravity": 0.35},  # aimed lob: see setup()
+    "bomb": {"w": 22.0, "h": 26.0, "speed": 2.5, "gravity": 0.3},   # dropped: drifts forward as it falls
+    "flames": {"w": 46.0, "h": 30.0, "speed": 0.0, "gravity": 0.0},  # Game gives it the ground's speed
 }
 
 var kind := "gas"
@@ -37,6 +42,7 @@ var vx := 0.0
 var vy := 0.0
 var gravity := 0.0
 var age := 0.0
+var landed := false       # a bomb that reached the ground (and was not shot down)
 var hurt_player := false  # already cost the (armored) squirrel a health point: it hurts once, not every tick
 
 
@@ -139,6 +145,10 @@ func update(delta: float) -> void:
         active = false
     elif (kind == "nut" or kind == "virus") and y + h >= Cfg.SOIL_Y:
         active = false  # splat
+    elif kind == "bomb" and y + h >= Cfg.SOIL_Y:
+        y = Cfg.SOIL_Y - h
+        active = false
+        landed = true
     _pulse_halo()
     sync()
     queue_redraw()
@@ -156,6 +166,22 @@ func _draw() -> void:
             draw_set_transform_matrix(Transform2D(age * 9.0, c).translated_local(-c))  # spins around its middle
             Shot.draw_acorn(self, w, h, Color8(196, 142, 60), Color8(110, 70, 30))
             draw_set_transform_matrix(Transform2D.IDENTITY)
+        "bomb":  # a black round bomb, its fuse sparking
+            draw_circle(Vector2(w / 2.0, h - w / 2.0), w / 2.0, Color8(24, 24, 30))
+            draw_circle(Vector2(w * 0.36, h - w * 0.66), w * 0.13, Color(1.0, 1.0, 1.0, 0.65))
+            draw_rect(Rect2(w * 0.36, 2.0, w * 0.28, h - w + 2.0), Color8(60, 60, 70))
+            var spark := Vector2(w * 0.5 + 3.0 * sin(age * 30.0), 0.0)
+            draw_circle(spark, 4.5 + 1.5 * sin(age * 43.0), Color(1.0, 0.6, 0.1))
+            draw_circle(spark, 2.2, Color(1.0, 0.95, 0.6))
+        "flames":  # three flickering tongues of fire on the ground
+            for k in 3:
+                var tongue := h * (0.75 + 0.25 * sin(age * 17.0 + k * 2.4)) * (1.0 if k == 1 else 0.75)
+                var mid := w * (0.22 + 0.28 * k)
+                for layer: Array in [[1.0, Color8(214, 62, 14)], [0.66, Color8(250, 140, 20)], [0.36, Color8(255, 222, 90)]]:
+                    var s: float = layer[0]
+                    draw_colored_polygon(PackedVector2Array([Vector2(mid - w * 0.22 * s, h),
+                        Vector2(mid - w * 0.15 * s, h - tongue * 0.45 * s), Vector2(mid + 3.0 * sin(age * 11.0 + k), h - tongue * s),
+                        Vector2(mid + w * 0.15 * s, h - tongue * 0.45 * s), Vector2(mid + w * 0.22 * s, h)]), layer[1])
         "virus":
             var spin := age * 3.0
             var art := virus_art()

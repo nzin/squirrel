@@ -15,6 +15,7 @@ extends Entity
 ##    hop     leaps in short jumps (croco)
 ##    burrow  mole: tunnels toward the squirrel and surfaces just ahead of it
 ##    throw   raccoon: walks, stands up, throws a nut at you, eats, walks on
+##    bite    carnivorous plant (water runs): rooted, blinks, lunges and snaps its jaws as you come by
 ##    phoenix night runs: burning ashes scroll in, the phoenix is born from the fire, flies, hovers
 ##            throwing fireballs, then leaves
 ## Kinds marked "private_only" (bee, owl, raccoon, phoenix, snake) use licensed local-only art: see is_available().
@@ -66,6 +67,23 @@ const KINDS := {
         "frames": ["ptero1.png", "ptero2.png"],
         "interval": 1.0, "random_frames": false, "forward": -1.0, "fall_vx": -3.0,
         "ai": "dive", "shoot": "fire", "shoot_from": 5,
+    },
+    # The carnivorous plant (water runs only, on the floor or on a platform) is rooted. Only its head
+    # bites ("jaws": where it is in each frame, as fractions of the sprite box); the whole plant can be
+    # shot. Frames: head raised, stretched out shut, jaws wide open, half shut, wide open again. Its art
+    # is licensed and local-only (godot/private/plant_1..5.png); without it the plant is drawn.
+    "plant": {
+        "hit": Rect2(0.07, 0.35, 0.88, 0.65), "coins": 6,
+        "w": 74.0, "h": 56.0, "air": false, "hp": 1,
+        "frames": [],
+        "interval": 0.0, "random_frames": false, "forward": 0.0, "fall_vx": -1.5,
+        "ai": "bite",
+        "jaws": [Rect2(0.20, 0.03, 0.32, 0.45), Rect2(0.05, 0.41, 0.32, 0.45), Rect2(0.07, 0.21, 0.34, 0.67),
+            Rect2(0.06, 0.37, 0.29, 0.53), Rect2(0.09, 0.23, 0.30, 0.62)],
+        "private": {
+            "frames": ["res://private/plant_1.png", "res://private/plant_2.png", "res://private/plant_3.png",
+                "res://private/plant_4.png", "res://private/plant_5.png"],
+        },
     },
     # The raccoon (licensed art, local-only - see CREDITS.md) walks in, then stands up and
     # throws nuts at the squirrel. Without its art files it simply does not spawn.
@@ -189,6 +207,19 @@ const KINDS := {
             "w": 251.0, "h": 200.0, "hit": Rect2(0.26, 0.35, 0.51, 0.60),
         },
     },
+    # The boss of run 15: a big-headed alien in a domed flying machine (see _update_flyer_boss). It
+    # hovers just above the ground, where acorns reach it, then climbs and flies a bombing run high
+    # up. Licensed, local-only art (godot/private/alien_1..6.png: 3 flying, 3 dropping bombs, see
+    # CREDITS.md); without it a drawn machine is used.
+    "boss_alien": {
+        "hit": Rect2(0.07, 0.02, 0.86, 0.90), "coins": 90, "boss": true, "flies": true,
+        "w": 106.0, "h": 150.0, "air": true, "hp": 24,
+        "frames": [], "interval": 0.12, "random_frames": false, "forward": 0.0, "fall_vx": -1.0,
+        "private": {
+            "frames": ["res://private/alien_1.png", "res://private/alien_2.png", "res://private/alien_3.png",
+                "res://private/alien_4.png", "res://private/alien_5.png", "res://private/alien_6.png"],
+        },
+    },
     "boss_virus": {
         "hit": Rect2(0.04, 0.53, 0.84, 0.47), "coins": 80, "boss": true, "lobs_virus": true,
         "w": 210.0, "h": 166.0, "air": false, "hp": 27,
@@ -209,8 +240,11 @@ const KINDS := {
 
 const DEFEAT_HOP_HEIGHT := 20.0
 
-# One boss every 3rd run, cycling through BOSSES (runs 3, 6, 9, 12; run 15 starts over, tougher).
+# One boss every 3rd run, cycling through BOSSES (runs 3, 6, 9, 12, then over again, tougher), except
+# where SPECIAL_BOSSES puts another one.
 const BOSSES: Array[String] = ["boss_beaver", "boss_boar", "boss_virus", "boss_cyclop"]
+## Bosses that take the place of the cycle's one at a given tier (0-based): the alien ends run 15.
+const SPECIAL_BOSSES := {4: "boss_alien"}
 const BOSS_STOP_MARGIN := 40.0
 const BOSS_IDLE_TIME := 2.0
 const BOSS_WARN_TIME := 0.8
@@ -230,6 +264,17 @@ const CYCLOP_QUAKE_GAP := 1.8       # seconds between two earthquakes while it s
 const VIRUS_RELEASE_AT := 0.8
 const VIRUS_THROW_GAP := 1.7    # seconds between two throws while it stands (x0.7 when enraged)
 const BOSS_CHARGE_SPEED := 7.0
+## The alien's flight. y values are the top of its picture: low, its body ends 8 px above the ground
+## (a thrown acorn reaches it); high, it is out of reach from the ground, even with a jump.
+const ALIEN_LOW_Y := 354.0
+const ALIEN_HIGH_Y := 75.0
+const ALIEN_LOW_TIME := 4.0       # seconds it hovers low (x0.75 enraged)
+const ALIEN_CLIMB_TIME := 0.9     # climbing (blinking yellow: bombs are coming), and coming down
+const ALIEN_BOMB_SPEED := 2.0     # px per tick across the screen while bombing
+const ALIEN_BOMB_EVERY := 165.0   # px flown between two bombs: their flames can be jumped one by one
+const ALIEN_BOMB_END := 300.0     # its middle goes no further left: every bomb lands ahead of the squirrel
+const ALIEN_RETURN_SPEED := 4.5
+const ALIEN_FRAME_TIME := 0.12    # frames 1-3 flying, 4-6 dropping bombs
 
 const ENRAGE_FROM_RUN := 4   # no angry enemies in the first runs
 const TELEGRAPH := 0.45        # warning blink before a shot / charge / dive
@@ -256,6 +301,14 @@ const PHOENIX_HATCH_X := 80.0       # it is born once this far inside the right 
 const PHOENIX_HOVER_Y := 216.0      # top of the sprite while hovering: its body is then at about y=300 (reachable from a jump or a cloud)
 const PHOENIX_SWAY := 70.0          # how far it bobs up and down
 const PHOENIX_STAY := 8.0           # seconds it hovers (throwing fireballs) before flying off
+const PLANT_TRIGGER := 160.0     # the plant gets ready when the squirrel is this close to its head...
+const PLANT_REACH_Y := 150.0     # ...and not more than this far above or below its root
+const PLANT_WARN := 0.3          # blinks, then bites
+## The bite: which frame shows until each moment (seconds into it): lunge, wide open, wide, half, snap.
+const PLANT_BITE_FRAMES := [1, 4, 2, 3, 1]
+const PLANT_BITE_ENDS := [0.08, 0.3, 0.45, 0.55, 0.7]
+const PLANT_REST := 1.0          # stays down, harmless, before raising its head again
+const PLANT_JAWS_FORGIVE := 3.0  # px trimmed off every side of the head's box
 const FRAME_HOLD := 4
 const FRAME_RAISE := 5
 const FRAME_SIT := 7
@@ -283,6 +336,7 @@ var prev_x := 0.0
 var frame_idx := 0
 var anim_timer := 0.0
 
+var bit := false          # plant only: its jaws are on the squirrel and have already hurt it
 var underground := false  # mole only
 var mole_timer := 0.0
 var mole_interval := 0.0
@@ -311,6 +365,7 @@ var shoot_aim := Vector2.ZERO  # where the squirrel was when the throw started (
 var pending_shot := ""     # kind of projectile Game should create this tick
 var virus_t := -1.0        # the virus boss's throw in progress: seconds into it (-1 = not throwing)
 var quake_t := -1.0        # the cyclops's earthquake in progress: seconds into it (-1 = none)
+var _bomb_flown := 0.0     # the alien: px flown since its last bomb
 var _quake_landed := false
 var _virus_released := false
 var pending_sound := ""    # sound cue for Game to play ("warn", "stomp", "dive"...)
@@ -340,10 +395,17 @@ static func private_art_available(kind_cfg: Dictionary) -> bool:
 
 ## The boss for the n-th boss run (0-based). Later cycles have more hp.
 static func create_boss(tier: int, px: float, py: float) -> Enemy:
-    var e := Enemy.create(BOSSES[tier % BOSSES.size()], px, py)
-    e.hp += 6 * (tier / BOSSES.size())
-    e.max_hp = e.hp
+    var special: bool = SPECIAL_BOSSES.has(tier)
+    var e := Enemy.create(SPECIAL_BOSSES[tier] if special else BOSSES[tier % BOSSES.size()], px, py)
+    if not special:
+        e.hp += 6 * (tier / BOSSES.size())
+        e.max_hp = e.hp
     return e
+
+
+## A boss that flies (the alien) instead of walking on the ground.
+func flies() -> bool:
+    return cfg.get("flies", false)
 
 
 func setup(enemy_kind: String, px: float, py: float) -> void:
@@ -373,6 +435,8 @@ func setup(enemy_kind: String, px: float, py: float) -> void:
         ai_timer = randf_range(0.5, 1.2)  # a short walk before the first throw
     if ai == "phoenix":
         ai_state = "ashes"
+    if ai == "bite":
+        ai_state = "wait"
     _show_frame(0)
 
 
@@ -395,6 +459,9 @@ func scale_for_run(run_number: int) -> void:
 
 func _show_frame(i: int) -> void:
     frame_idx = i
+    if cfg["frames"].is_empty():  # no picture: _draw does it (the plant without its art)
+        queue_redraw()
+        return
     set_sprite(Cfg.tex(cfg["frames"][i]))
     sprite.flip_h = ridden
 
@@ -457,6 +524,8 @@ func update(scroll_speed: float, delta: float, target := Rect2()) -> void:
     _blink = Color.WHITE
     if defeated:
         _update_defeated(scroll_speed)
+    elif is_boss and flies():
+        _update_flyer_boss(delta)
     elif is_boss:
         _update_boss(scroll_speed, delta)
     else:
@@ -473,6 +542,8 @@ func update(scroll_speed: float, delta: float, target := Rect2()) -> void:
                 _update_thrower(scroll_speed, delta, target)
             "phoenix":
                 _update_phoenix(scroll_speed, delta)
+            "bite":
+                _update_plant(scroll_speed, delta, target)
             _:
                 _update_walker(scroll_speed, delta)
                 if ai == "wave":
@@ -664,6 +735,61 @@ func _update_phoenix(scroll_speed: float, delta: float) -> void:
                     active = false
 
 
+## The carnivorous plant: rooted, it waits with its head up, blinks when the squirrel comes close,
+## lunges and snaps its jaws, then rests with its head down.
+func _update_plant(scroll_speed: float, delta: float, target: Rect2) -> void:
+    prev_x = x
+    x -= scroll_speed
+    match ai_state:
+        "wait":
+            if target.size != Vector2.ZERO and _plant_senses(target):
+                ai_state = "warn"
+                ai_timer = 0.0
+                pending_sound = "warn"
+        "warn":
+            ai_timer += delta
+            _blink = BLINK_YELLOW if int(ai_timer * 14.0) % 2 == 0 else Color.WHITE
+            if ai_timer >= PLANT_WARN:
+                ai_state = "bite"
+                ai_timer = 0.0
+                pending_sound = "pounce"
+                _show_frame(PLANT_BITE_FRAMES[0])
+        "bite":
+            ai_timer += delta * (1.4 if enraged else 1.0)
+            var i := 0
+            while i < PLANT_BITE_ENDS.size() and ai_timer >= PLANT_BITE_ENDS[i]:
+                i += 1
+            if i >= PLANT_BITE_ENDS.size():
+                ai_state = "rest"
+                ai_timer = 0.0
+            elif frame_idx != PLANT_BITE_FRAMES[i]:
+                _show_frame(PLANT_BITE_FRAMES[i])
+        "rest":
+            ai_timer += delta
+            if ai_timer >= PLANT_REST / (1.5 if enraged else 1.0):
+                ai_state = "wait"
+                _show_frame(0)
+    if x + w < 0.0:
+        active = false
+
+
+func _plant_senses(target: Rect2) -> bool:
+    var jaws := jaws_rect()
+    return jaws.position.x - target.end.x < PLANT_TRIGGER and jaws.end.x > target.position.x \
+        and absf(target.end.y - (y + h)) < PLANT_REACH_Y
+
+
+## The plant's head right now, in screen pixels.
+func jaws_rect() -> Rect2:
+    var r: Rect2 = cfg["jaws"][frame_idx]
+    return Rect2(x + r.position.x * w, y + r.position.y * h, r.size.x * w, r.size.y * h).grow(-PLANT_JAWS_FORGIVE)
+
+
+## Does touching its head hurt? (Not while it rests after a bite.)
+func jaws_active() -> bool:
+    return ai == "bite" and hittable() and ai_state != "rest"
+
+
 func _update_hopper(scroll_speed: float, delta: float) -> void:
     prev_x = x
     var ts := Cfg.time_scale
@@ -742,6 +868,68 @@ func _update_boss(scroll_speed: float, delta: float) -> void:
                 boss_timer = 0.0
                 if quakes:
                     _show_frame(0)
+
+
+## The alien in its flying machine: flies in low, hovers just above the ground (the time to hit it),
+## climbs while blinking, crosses toward the squirrel high up dropping bombs, flies back and comes
+## down again. States: enter -> low -> climb -> bomb -> return -> sink -> low. It flies under its own
+## power: the scrolling ground does not carry it.
+func _update_flyer_boss(delta: float) -> void:
+    prev_x = x
+    var ts := Cfg.time_scale
+    var spot := Cfg.SCREEN_W - w - BOSS_STOP_MARGIN
+    var bob := 4.0 * sin(life * 3.0)
+    boss_timer += delta
+    match boss_state:
+        "enter":
+            x -= 5.0 * ts
+            y = ALIEN_LOW_Y + bob
+            if x <= spot:
+                _fly_to("low")
+        "low":
+            x = spot - 45.0 * (1.0 - cos(boss_timer * 1.7)) / 2.0  # drifts back and forth a little
+            y = ALIEN_LOW_Y + bob
+            if boss_timer >= ALIEN_LOW_TIME * (0.75 if enraged else 1.0):
+                _fly_to("climb")
+                pending_sound = "warn"
+                base_y = x  # where it climbs from
+        "climb":
+            var u := smoothstep(0.0, 1.0, boss_timer / ALIEN_CLIMB_TIME)
+            x = lerpf(base_y, spot, u)
+            y = lerpf(ALIEN_LOW_Y, ALIEN_HIGH_Y, u)
+            _blink = BLINK_YELLOW if int(boss_timer * 12.0) % 2 == 0 else Color.WHITE
+            if boss_timer >= ALIEN_CLIMB_TIME:
+                _fly_to("bomb")
+                _bomb_flown = ALIEN_BOMB_EVERY - 20.0  # the first bomb follows at once
+        "bomb":
+            var step := ALIEN_BOMB_SPEED * (1.15 if enraged else 1.0) * ts
+            x -= step
+            y = ALIEN_HIGH_Y + bob
+            _bomb_flown += step
+            if _bomb_flown >= ALIEN_BOMB_EVERY:
+                _bomb_flown -= ALIEN_BOMB_EVERY
+                pending_shot = "bomb"
+                pending_sound = "throw_pinecone"
+            if x + w / 2.0 <= ALIEN_BOMB_END:
+                _fly_to("return")
+        "return":
+            x = minf(spot, x + ALIEN_RETURN_SPEED * ts)
+            y = ALIEN_HIGH_Y + bob
+            if x >= spot:
+                _fly_to("sink")
+        "sink":
+            y = lerpf(ALIEN_HIGH_Y, ALIEN_LOW_Y, smoothstep(0.0, 1.0, boss_timer / ALIEN_CLIMB_TIME))
+            if boss_timer >= ALIEN_CLIMB_TIME:
+                _fly_to("low")
+    var first := 3 if boss_state == "bomb" else 0
+    var frame := first + int(life / ALIEN_FRAME_TIME) % 3
+    if frame != frame_idx:
+        _show_frame(frame)
+
+
+func _fly_to(state: String) -> void:
+    boss_state = state
+    boss_timer = 0.0
 
 
 ## Show one of `frames` (art frame indexes), `t` in 0..1 picks which, if the art has them.
@@ -886,19 +1074,93 @@ func _shot_lined_up(r: Rect2, target: Rect2) -> bool:
 # ---------------------------------------------------------------- look
 
 func _apply_tint() -> void:
-    if sprite == null:
-        return
+    var tint := Color.WHITE
     if flash > 0.0:
-        sprite.modulate = Color(2.0, 2.0, 2.0)
+        tint = Color(2.0, 2.0, 2.0)
     elif _blink != Color.WHITE:
-        sprite.modulate = _blink
+        tint = _blink
     elif enraged and not defeated:
-        sprite.modulate = ENRAGED
+        tint = ENRAGED
+    if sprite != null:
+        sprite.modulate = tint
     else:
-        sprite.modulate = Color.WHITE
+        self_modulate = tint  # (a drawn one)
+
+
+## The carnivorous plant without its art: leaves, a stalk and a red spotted head, its jaws as open
+## as the frame says.
+func _draw_plant() -> void:
+    var leaf := Color8(104, 140, 28)
+    var dark := Color8(40, 20, 12)
+    var root := Vector2(w * 0.68, h - 8.0)
+    var r: Rect2 = cfg["jaws"][frame_idx]
+    var head := Rect2(r.position.x * w, r.position.y * h, r.size.x * w, r.size.y * h)
+    var c := head.get_center()
+    draw_line(root, Vector2(head.end.x - 4.0, c.y), Color8(96, 76, 32), 7.0, true)
+    for tip: Vector2 in [Vector2(w * 0.30, h - 14.0), Vector2(w * 0.99, h - 10.0), Vector2(w * 0.86, h - 32.0), Vector2(w * 0.40, h - 2.0)]:
+        var side := (tip - root).orthogonal().normalized() * 7.0
+        var mid := root.lerp(tip, 0.55)
+        var points := PackedVector2Array([root, mid + side, tip, mid - side])
+        draw_colored_polygon(points, leaf)
+        draw_polyline(points, dark, 1.5, true)
+    var radius := minf(head.size.x, head.size.y) * 0.55
+    var gape: float = [0.0, 0.0, 0.75, 0.3, 0.65][frame_idx]  # radians each jaw opens
+    for jaw: float in [-1.0, 1.0]:  # upper, lower
+        var hinge := Vector2(c.x + radius, c.y)
+        var points := PackedVector2Array()
+        for i in 13:
+            var p := c + Vector2.from_angle(PI - jaw * PI * i / 12.0) * radius
+            points.append(hinge + (p - hinge).rotated(-jaw * gape * 0.5))
+        draw_colored_polygon(points, Color8(196, 22, 18))
+        draw_polyline(points, dark, 1.5, true)
+        var lip := points[0]
+        draw_line(hinge, lip, Color.WHITE, 3.0, true)
+        if gape > 0.0:
+            for k in 3:
+                var at := lip.lerp(hinge, 0.12 + k * 0.22)
+                var in_dir := Vector2(0.0, -jaw)
+                draw_colored_polygon(PackedVector2Array([at, at + Vector2(5.0, 0.0), at + Vector2(2.5, 0.0) + in_dir * 6.0]), Color.WHITE)
+        for spot: Vector2 in [Vector2(-0.35, 0.62), Vector2(0.4, 0.45)]:
+            var at_spot := c + Vector2(spot.x, jaw * spot.y) * radius
+            draw_circle(hinge + (at_spot - hinge).rotated(-jaw * gape * 0.5), radius * 0.17, Color.WHITE)
+
+
+## The alien's machine without its art: a glass dome with the big green head in it, on a saucer,
+## its two bomb tubes out while it is bombing.
+func _draw_alien() -> void:
+    var dark := Color8(34, 44, 48)
+    if frame_idx >= 3:  # bomb tubes
+        for tx: float in [0.30, 0.70]:
+            draw_rect(Rect2(w * tx - 4.0, h * 0.86, 8.0, h * 0.14), Color8(120, 134, 140))
+            draw_rect(Rect2(w * tx - 4.0, h * 0.86, 8.0, h * 0.14), dark, false, 1.5)
+    var dome := PackedVector2Array([Vector2(w * 0.20, h * 0.68), Vector2(w * 0.07, h * 0.16), Vector2(w * 0.18, h * 0.04),
+        Vector2(w * 0.50, h * 0.01), Vector2(w * 0.82, h * 0.04), Vector2(w * 0.93, h * 0.16), Vector2(w * 0.80, h * 0.68)])
+    draw_colored_polygon(dome, Color(0.7, 0.9, 0.94, 0.75))
+    Shot.fill_ellipse(self, Vector2(w * 0.52, h * 0.27), w * 0.30, h * 0.18, Color8(148, 146, 62))
+    Shot.fill_ellipse(self, Vector2(w * 0.43, h * 0.45), w * 0.20, h * 0.13, Color8(148, 146, 62))
+    draw_rect(Rect2(w * 0.52, h * 0.56, w * 0.18, h * 0.12), Color8(110, 50, 120))
+    for ex: float in [0.31, 0.47]:
+        draw_circle(Vector2(w * ex, h * 0.40), 4.5, Color.WHITE)
+        draw_circle(Vector2(w * ex - 1.5, h * 0.405), 2.0, dark)
+        draw_line(Vector2(w * ex - 7.0, h * 0.355), Vector2(w * ex + 7.0, h * 0.385), dark, 2.0)
+    draw_polyline(PackedVector2Array([Vector2(w * 0.28, h * 0.49), Vector2(w * 0.34, h * 0.47), Vector2(w * 0.40, h * 0.50),
+        Vector2(w * 0.46, h * 0.47), Vector2(w * 0.52, h * 0.49)]), dark, 2.0)
+    draw_line(Vector2(w * 0.28, h * 0.68), Vector2(w * 0.23, h * 0.53), dark, 3.0)
+    draw_circle(Vector2(w * 0.23, h * 0.53), 6.0, Color8(196, 30, 22))
+    dome.append(dome[0])
+    draw_polyline(dome, dark, 2.5, true)
+    Shot.fill_ellipse(self, Vector2(w * 0.50, h * 0.84), w * 0.34, h * 0.08, Color8(70, 60, 80))
+    Shot.fill_ellipse(self, Vector2(w * 0.50, h * 0.81), w * 0.36, h * 0.065, Color8(110, 232, 110))
+    Shot.fill_ellipse(self, Vector2(w * 0.50, h * 0.73), w * 0.47, h * 0.085, dark)
+    Shot.fill_ellipse(self, Vector2(w * 0.50, h * 0.725), w * 0.44, h * 0.07, Color8(200, 214, 220))
 
 
 func _draw() -> void:
+    if sprite == null:
+        if ai == "bite":
+            _draw_plant()
+        elif flies():
+            _draw_alien()
     if defeated:
         return
     var hb := Rect2(hitbox.position.x * w, hitbox.position.y * h, hitbox.size.x * w, hitbox.size.y * h)

@@ -81,9 +81,18 @@ without it.
 | `private/snake_1..4.png` | the snake of the night runs 11-12 (4 slithering frames; made by `tools/make_snake_art.py` from 4 source images kept in `misc/snake/`) | **none: no snake spawns** |
 | `private/cyclop_1..20.png` | the fourth boss (end of night run 12): a club-swinging cyclops, 4 walking frames, 10 of the club attack and 6 of the earthquake (made by `tools/make_cyclop_art.py` from 20 source images kept in `misc/cyclop/`) | a giant beaver |
 | `private/acorn_flat.png`, `private/acorn_tilted.png` | the regular acorn: lying flat when thrown, tilted when it pops out of a box and on the shop icons (made by `tools/make_acorn_art.py` from the two source images kept in `misc/acorn/`) | a drawn brown acorn |
+| `private/platform_short.png`, `private/platform_long.png` | the wooden platforms of the water runs (13-15), made by `tools/make_platform_art.py` from the two source images kept in `misc/platforms/` | a drawn plank |
+| `private/plant_1..5.png` | the carnivorous plants of the water runs (13-15): 5 frames of a biting plant (made by `tools/make_plant_art.py` from 5 source images kept in `misc/plant/`) | a drawn plant |
+| `private/alien_1..6.png` | the alien boss of run 15: a big-headed alien in a domed flying machine, 3 frames flying and 3 dropping bombs (made by `tools/make_alien_art.py` from 6 source images kept in `misc/alien/`) | a drawn flying machine |
 | `private/boar_1..3.png` | the second boss (run 6, 12, ...) with a cleaver-wielding boar, 3 frames for a pseudo animation | a giant croco |
 
 The acorn pictures were cut out of screenshots too (flat gray background with faint diagonal lines); their pack and licence are **not recorded yet**: fill them in and buy the pack before sharing any build.
+
+The platform pictures were cut out of screenshots too (flat gray-blue background); their pack and licence are **not recorded yet**: fill them in and buy the pack before sharing any build.
+
+The carnivorous plant frames were cut out of screenshots too (flat light-gray background with guide lines); their pack and licence are **not recorded yet** either: fill them in and buy the pack before sharing any build.
+
+The alien frames were cut out of screenshots too (flat light-gray background with guide lines); their pack and licence are **not recorded yet** either: fill them in and buy the pack before sharing any build.
 
 The virus monster frames were cut out of screenshots too (flat gray background with faint diagonal lines); their pack and licence are **not recorded yet** either: fill them in and buy the pack before sharing any build.
 

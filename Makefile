@@ -4,7 +4,8 @@
 #   make web         export the HTML5 build   -> godot/build/web/
 #   make serve       serve the web build on http://localhost:8000
 #   make macos       export the macOS app     -> godot/build/macos/Squirrel.app (runs full screen)
-#   make run         run the game from source, full screen (START_AT=9 make run: begin at run 9)
+#   make run         run the game from source, full screen (START_AT=9 make run: begin at run 9;
+#                    START_WITH_HEALTH_POINTS=5 make run: 5 health points per life)
 #   make test        headless smoke test
 #   make sounds      re-synthesize the sound effects and the arcade music
 #
@@ -27,7 +28,7 @@ TEMPLATES_URL   = https://github.com/godotengine/godot-builds/releases/download/
 .PHONY: help import run test sounds check-templates templates web serve macos run-macos clean
 
 help:
-	@sed -n '2,11p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '2,12p' Makefile | sed 's/^# \{0,1\}//'
 
 import:
 	@$(GODOT) --headless --path $(PROJECT) --import >/dev/null 2>&1 || true

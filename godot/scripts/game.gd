@@ -63,6 +63,29 @@ const OWL_SPAWN_DISTANCE := 2800
 const SNAKE_FROM_RUN := 11   # night runs 11-12 (needs its local-only art)
 const SNAKE_TO_RUN := 12
 const SNAKE_SPAWN_DISTANCE := 2200
+const PLANT_SPAWN_DISTANCE := 2400  # carnivorous plants on the floor of the water runs
+
+## The water runs (13-15): the ground has water holes, with wooden platforms (Plank) on two levels.
+const WATER_FROM_RUN := 13
+const WATER_TO_RUN := 15
+const WATER_RESPAWN_DELAY := 1.9  # the crocodile gets to finish its meal before the squirrel gets back up
+const WATER_LEAP := 45.0          # how high a ground opponent jumps to get over a water hole
+const DIVER_WADE := 16.0          # how much lower the diver is drawn while it wades across
+const TERRAIN_FIRST := 150.0      # scroll offset of a water run's first stretch of terrain
+const TERRAIN_LAND_MIN := 380     # solid ground between two stretches: this many px, up to...
+const TERRAIN_LAND_MAX := 650
+const TERRAIN_CLEARANCE := 170.0  # free ground between a stretch of terrain and a tree, a box or a waiting opponent
+## The stretches of terrain: "water" is [x, width], "planks" is [x, length, level] and "plants" is
+## [x, level] (a carnivorous plant growing on the platform of that level), x counted from the stretch's
+## start. Every one can be crossed; the lake is too wide to jump, so it needs the planks.
+const TERRAIN := {
+    "puddle": {"water": [[0, 110]], "planks": []},
+    "bridge": {"water": [[40, 130]], "planks": [[0, "long", 1]]},
+    "stairs": {"water": [[190, 120]], "planks": [[0, "long", 1], [215, "short", 2]]},
+    "lake": {"water": [[100, 250]], "planks": [[0, "long", 1], [200, "long", 2]], "plants": [[300, 2]]},
+    "garden": {"water": [[250, 100]], "planks": [[0, "long", 1]], "plants": [[100, 1]]},
+}
+const TERRAIN_ORDER: Array[String] = ["puddle", "garden", "stairs", "lake", "bridge"]  # the first ones of a run; then at random
 
 ## The content (casts, night mode) goes in cycles of CYCLE_RUNS runs: run 13 is like run 1, run 24
 ## like run 12 (night, cyclops). The difficulty keeps rising with the real run number (armor, speed).
@@ -98,7 +121,7 @@ const RUN_KINDS := [
 const NIGHT_KINDS := {10: ["skunk"], 11: ["beaver"], 12: ["beaver"]}
 const RUN_KIND_FALLBACK := {"owl": "ptero", "bee": "beaver", "raccoon": "croco"}
 
-const LAYERS := ["torches", "trees", "ground", "air", "lit", "clouds", "rainbow", "boxes", "popups", "player", "shots"]
+const LAYERS := ["water", "torches", "trees", "planks", "ground", "air", "lit", "clouds", "front", "rainbow", "boxes", "popups", "player", "shots"]
 
 # --- game state (whole game) ---
 var profile := Profile.new()   # saved: best score / run, language
@@ -140,6 +163,7 @@ var next_skunk := 1000.0
 var next_beaver := 1000.0
 var next_mole := 1200.0
 var next_croco := 1500.0
+var next_plant := 900.0
 var next_bee := 1400.0
 var next_raccoon := 2000.0
 var next_owl := 1800.0
@@ -190,6 +214,12 @@ var _fist_end_played := false
 var shots: Array[Shot] = []
 var boxes: Array[Box] = []
 var trees: Array[TreeProp] = []
+var water: Array[WaterHole] = []   # water runs
+var planks: Array[Plank] = []      # ...and their platforms
+var next_terrain := TERRAIN_FIRST
+var terrain_count := 0             # stretches of terrain spawned in this run
+var croc: CrocBite = null          # the squirrel is being eaten (until it respawns)
+var water_safe := false            # held up by the water: it was wading (diver) or punching (fist) when it got there
 var torches: Array[Torch] = []     # night-mode scenery
 var enemies: Array[Enemy] = []
 var ridden: Enemy = null       # the bird the squirrel is riding (it keeps its place on screen until the next jump)
@@ -258,9 +288,18 @@ static func first_run() -> int:
     return maxi(1, int(raw)) if raw.is_valid_int() else 1
 
 
+## The health points every life of a new game has: the START_WITH_HEALTH_POINTS environment variable
+## (a whole number, 1 or more) when it is set, else Weapons.START_HEALTH. The shop's "More health"
+## levels still add to it.
+static func first_health() -> int:
+    var raw := OS.get_environment("START_WITH_HEALTH_POINTS").strip_edges()
+    return int(raw) if raw.is_valid_int() and int(raw) > 0 else Weapons.START_HEALTH
+
+
 ## Brand new game: no coins, no weapons, no upgrades, run 1 (or START_AT, see first_run).
 func new_game() -> void:
     loadout = Loadout.new()
+    loadout.base_health = first_health()
     run = first_run()
     score = 0
     paused = false
@@ -296,6 +335,10 @@ static func cycle_run(run_number: int) -> int:
 static func is_night(run_number: int) -> bool:
     var cycle := Game.cycle_run(run_number)
     return cycle >= NIGHT_FROM_RUN and cycle <= NIGHT_TO_RUN
+
+
+static func is_water_run(run_number: int) -> bool:
+    return run_number >= WATER_FROM_RUN and run_number <= WATER_TO_RUN
 
 
 static func is_boss_run(run_number: int) -> bool:
@@ -336,6 +379,7 @@ func start_run() -> void:
     next_beaver = 1000.0
     next_mole = 1200.0
     next_croco = 1500.0
+    next_plant = 900.0
     next_bee = 1400.0
     next_raccoon = 2000.0
     next_owl = 1800.0
@@ -353,6 +397,12 @@ func start_run() -> void:
     _clear(shots)
     _clear(boxes)
     _clear(trees)
+    _clear(water)
+    _clear(planks)
+    next_terrain = TERRAIN_FIRST
+    terrain_count = 0
+    _end_croc()
+    water_safe = false
     _clear(torches)
     _clear(enemies)
     ridden = null
@@ -368,7 +418,7 @@ func start_run() -> void:
     # about every other run hides a 1UP heart on the top cloud row
     next_life = float(randi_range(2500, 7500)) if randf() < 0.5 else INF
 
-    for row_y: float in Cfg.CLOUD_ROWS:
+    for row_y: float in Game.cloud_rows(run):
         var cx := 0.0
         while cx < Cfg.SCREEN_W + 200:
             var c := _spawn_cloud(cx, row_y)
@@ -432,11 +482,12 @@ func _spawn_boss() -> void:
     var tier := run / BOSS_EVERY - 1
     boss = Enemy.create_boss(tier, Cfg.SPAWN_X, 0.0)
     boss.scale_for_run(run)  # (bosses only learn to enrage from run 4)
-    boss.y = Cfg.SOIL_Y - boss.h
+    boss.y = Enemy.ALIEN_LOW_Y if boss.flies() else Cfg.SOIL_Y - boss.h
     boss.sync()
-    layers["ground"].add_child(boss)
+    layers["front" if boss.flies() else "ground"].add_child(boss)  # (a flyer passes in front of the clouds)
     enemies.append(boss)
     acorns = maxi(acorns, BOSS_AMMO)
+    _clear_terrain_ahead()  # the boss fights on solid ground
     announce_text = Lang.t("WARNING: BOSS!")
     announce_timer = ANNOUNCE_TIME
     audio.sfx("boss_roar", 0.0)
@@ -516,9 +567,10 @@ func _update_ride(ghosted: bool) -> void:
 func _platforms() -> Array:
     var p: Array = []
     p.append_array(clouds)
+    p.append_array(planks)
     p.append_array(trees)
     for e in enemies:
-        if e.hittable():
+        if e.hittable() and e.kind != "plant":  # (nobody stands on a pair of jaws)
             p.append(e)
     return p
 
@@ -921,6 +973,10 @@ func _spawn_ghost() -> void:
 
 ## Fade trails and impact effects in real time (not slow-motion time).
 func _tick_fx(real_delta: float) -> void:
+    if croc != null:
+        croc.tick(real_delta)
+        if croc.take_chomp():
+            audio.sfx("smash")
     if invuln_timer > 0.0:  # blink while invulnerable after a respawn
         invuln_timer = maxf(0.0, invuln_timer - real_delta)
         squirrel.sprite.modulate.a = 0.35 if int(invuln_timer * 10.0) % 2 == 0 and invuln_timer > 0.0 else 1.0
@@ -994,6 +1050,8 @@ func frame(delta: float) -> void:
 
     if not squirrel.game_over:
         scroll_offset += sp
+        _spawn_terrain()
+        _spawn_plants()
         _spawn_boxes()
         _spawn_trees()
         _spawn_torches()
@@ -1005,18 +1063,23 @@ func frame(delta: float) -> void:
     # while dashing the squirrel is a ghost: it passes through boxes, trees and
     # enemies (only the ground and the clouds still hold it)
     var ghosted := _fist_ghosted()
-    squirrel.update([] if ghosted else boxes, clouds if ghosted else _platforms())
+    if croc == null:  # (in the crocodile's hands it goes where the crocodile says)
+        var solid: Array = []
+        solid.append_array(clouds)
+        solid.append_array(planks)
+        squirrel.update([] if ghosted else boxes, solid if ghosted else _platforms())
     _update_ride(ghosted)
     if _was_jumping and not squirrel.is_jumping and not squirrel.game_over:
         audio.sfx("land")
     _was_jumping = squirrel.is_jumping
     _apply_fist_motion()
-    if (invuln_timer > 0.0 or armored) and squirrel.game_over:
+    if (invuln_timer > 0.0 or armored) and squirrel.game_over and croc == null:
         squirrel.game_over = false  # blinking after a respawn: boxes can't kill either
     elif squirrel.game_over and not over_started:
         squirrel.game_over = false  # (the box's side-hit) it costs a health point like any other hit
         _hurt()
     _begin_game_over_if_needed()
+    _check_water()
 
     var on_cloud := squirrel.velocity_y >= 0.0 and squirrel.stands_on(clouds)
     if not squirrel.game_over:
@@ -1032,6 +1095,16 @@ func frame(delta: float) -> void:
             t.update(sp)
         if not t.active:
             _drop(trees, t)
+    for wh: WaterHole in water.duplicate():
+        if live:
+            wh.update(sp, gd)
+        if not wh.active:
+            _drop(water, wh)
+    for pl: Plank in planks.duplicate():
+        if live:
+            pl.update(sp)
+        if not pl.active:
+            _drop(planks, pl)
     for tc: Torch in torches.duplicate():
         if live:
             tc.update(sp, gd)
@@ -1041,6 +1114,7 @@ func frame(delta: float) -> void:
         if live:
             var old_x := e.x
             e.update(sp, gd, squirrel.rect())
+            _leap_water(e)
             if e == ridden:  # the rider goes where the bird goes
                 squirrel.x += e.x - old_x
                 squirrel.y = e.rect().position.y - squirrel.h
@@ -1059,6 +1133,8 @@ func frame(delta: float) -> void:
         if not es.active:
             if (es.kind == "nut" or es.kind == "virus") and es.y + es.h >= Cfg.SOIL_Y:
                 audio.sfx("splat")
+            elif es.landed:
+                _bomb_lands(es)
             _drop(enemy_shots, es)
     for c: Cloud in clouds.duplicate():
         if live:
@@ -1089,7 +1165,7 @@ func frame(delta: float) -> void:
     background.set_scroll(scroll_offset)
     if squirrel.game_over:
         over_elapsed += delta
-        if loadout.lives > 0 and over_elapsed >= RESPAWN_DELAY:
+        if loadout.lives > 0 and over_elapsed >= (RESPAWN_DELAY if croc == null else WATER_RESPAWN_DELAY):
             _respawn()
     else:
         _advance_run(gd)
@@ -1113,6 +1189,10 @@ func _begin_game_over_if_needed() -> void:
 
 func _respawn() -> void:
     audio.sfx("respawn")
+    _end_croc()
+    for wh: WaterHole in water.duplicate():  # back on dry land
+        if wh.x < 420.0:
+            _drop(water, wh)
     squirrel.reset()
     over_started = false
     over_elapsed = 0.0
@@ -1131,13 +1211,19 @@ func _respawn() -> void:
     _clear(enemy_shots)
 
 
+## The cloud rows of run `run_number`, highest first. The water runs have a single one, which their
+## level 2 platforms lead up to.
+static func cloud_rows(run_number: int) -> Array:
+    return [Cfg.WATER_CLOUD_ROW] if Game.is_water_run(run_number) else Cfg.CLOUD_ROWS
+
+
 ## The 1UP heart rides in on the top cloud row.
 func _spawn_life_pickup() -> void:
     if life_spawned or scroll_offset < next_life:
         return
     var candidates: Array[Cloud] = []
     for c in clouds:
-        if c.active and c.y == Cfg.CLOUD_ROWS[0] and c.x >= Cfg.SCREEN_W:
+        if c.active and c.y == Game.cloud_rows(run)[0] and c.x >= Cfg.SCREEN_W and not _cloud_holds(c, rainbows):
             candidates.append(c)
     if candidates.is_empty():
         return
@@ -1201,9 +1287,14 @@ func _spawn_cloud(px: float, py: float) -> Cloud:
     return c
 
 
-## Keep both cloud rows full to the right of the screen.
+## Is one of the pickups in `things` riding on cloud `c`? (With one row, they must not stack.)
+func _cloud_holds(c: Cloud, things: Array) -> bool:
+    return things.any(func(p: Entity) -> bool: return p.active and p.x + p.w > c.x and p.x < c.x + c.w and p.y < c.y and p.y > c.y - 60.0)
+
+
+## Keep the cloud rows full to the right of the screen.
 func _maintain_clouds() -> void:
-    for row_y: float in Cfg.CLOUD_ROWS:
+    for row_y: float in Game.cloud_rows(run):
         var rightmost := -1.0
         for c in clouds:
             if c.y == row_y and c.active:
@@ -1222,7 +1313,7 @@ func _reachable_y(thing_h: float) -> int:
 
 
 func _spawn_boxes() -> void:
-    if scroll_offset < next_box:
+    if scroll_offset < next_box or _terrain_near_spawn(TERRAIN_CLEARANCE) or _plant_near_spawn():
         return
     var min_gap := 4.0 * 40.0 / scroll_speed  # keep clear of the last tree
     if scroll_offset - last_tree_spawn < min_gap:
@@ -1236,11 +1327,155 @@ func _spawn_boxes() -> void:
     next_box = scroll_offset + randi_range(BOX_SPAWN_DISTANCE, BOX_SPAWN_DISTANCE + 400)
 
 
+# ---------------------------------------------------------------- water runs
+
+## Lay down one stretch of terrain (a TERRAIN entry) starting at screen x `px`.
+func spawn_terrain_piece(piece: String, px: float) -> void:
+    var def: Dictionary = TERRAIN[piece]
+    for wd: Array in def["water"]:
+        var wh := WaterHole.new()
+        wh.setup(px + wd[0], wd[1])
+        layers["water"].add_child(wh)
+        water.append(wh)
+    for pd: Array in def["planks"]:
+        var pl := Plank.new()
+        pl.setup(pd[1], pd[2], px + pd[0])
+        layers["planks"].add_child(pl)
+        planks.append(pl)
+    for gd: Array in def.get("plants", []):
+        var plant := _spawn_enemy("plant", Plank.TOPS[gd[1]] - Enemy.KINDS["plant"]["h"])
+        plant.air = true  # up on its platform
+        plant.x = px + gd[0]
+        plant.prev_x = plant.x
+        plant.sync()
+
+
+static func terrain_length(piece: String) -> float:
+    var length := 0.0
+    for wd: Array in TERRAIN[piece]["water"]:
+        length = maxf(length, wd[0] + wd[1])
+    for pd: Array in TERRAIN[piece]["planks"]:
+        length = maxf(length, pd[0] + Plank.WIDTHS[pd[1]])
+    return length
+
+
+## Water runs: the next stretch of water and platforms, once the ground where it appears is free.
+func _spawn_terrain() -> void:
+    if boss_spawned or not Game.is_water_run(run) or scroll_offset < next_terrain:
+        return
+    var edge := Cfg.SPAWN_X - TERRAIN_CLEARANCE
+    if _terrain_near_spawn(TERRAIN_CLEARANCE) \
+            or boxes.any(func(b: Box) -> bool: return b.x + b.w > edge) \
+            or enemies.any(func(e: Enemy) -> bool: return not e.air and not e.defeated and e.x + e.w > edge):
+        return
+    var piece: String = TERRAIN_ORDER[terrain_count] if terrain_count < TERRAIN_ORDER.size() else TERRAIN.keys().pick_random()
+    terrain_count += 1
+    spawn_terrain_piece(piece, Cfg.SPAWN_X)
+    next_terrain = scroll_offset + Game.terrain_length(piece) + randi_range(TERRAIN_LAND_MIN, TERRAIN_LAND_MAX)
+
+
+## Water runs: a carnivorous plant growing out of the floor, on open ground.
+func _spawn_plants() -> void:
+    if boss_spawned or not Game.is_water_run(run) or scroll_offset < next_plant:
+        return
+    var edge := Cfg.SPAWN_X - TERRAIN_CLEARANCE
+    if _terrain_near_spawn(TERRAIN_CLEARANCE) \
+            or boxes.any(func(b: Box) -> bool: return b.x + b.w > edge) \
+            or enemies.any(func(e: Enemy) -> bool: return not e.air and not e.defeated and e.x + e.w > edge):
+        return
+    _spawn_enemy("plant")
+    next_plant = scroll_offset + _gap(PLANT_SPAWN_DISTANCE, 1200)
+
+
+## True while a plant rooted in the floor is still close to where things spawn.
+func _plant_near_spawn() -> bool:
+    return enemies.any(func(e: Enemy) -> bool: return e.kind == "plant" and not e.air and e.x + e.w > Cfg.SPAWN_X - TERRAIN_CLEARANCE)
+
+
+## True while water or a platform is still within `clearance` px of where things spawn (or beyond).
+func _terrain_near_spawn(clearance: float) -> bool:
+    var edge := Cfg.SPAWN_X - clearance
+    return water.any(func(wh: WaterHole) -> bool: return wh.x + wh.w > edge) \
+        or planks.any(func(pl: Plank) -> bool: return pl.x + pl.w > edge)
+
+
+## Remove the water and platforms that have not come on screen yet.
+func _clear_terrain_ahead() -> void:
+    for wh: WaterHole in water.duplicate():
+        if wh.x >= Cfg.SCREEN_W:
+            _drop(water, wh)
+    for pl: Plank in planks.duplicate():
+        if pl.x >= Cfg.SCREEN_W:
+            _drop(planks, pl)
+    for e: Enemy in enemies.duplicate():
+        if e.kind == "plant" and e.x >= Cfg.SCREEN_W:
+            _drop(enemies, e)
+
+
+func water_at(cx: float) -> WaterHole:
+    for wh: WaterHole in water:
+        if wh.covers(cx):
+            return wh
+    return null
+
+
+## Ground opponents jump over the water holes (the boss just wades through).
+func _leap_water(e: Enemy) -> void:
+    if e.air or e.is_boss or e.defeated or e.ai in ["hop", "phoenix", "bite"] or not Game.is_water_run(run):
+        return
+    var cx := e.rect().get_center().x
+    var lift := 0.0
+    for wh: WaterHole in water:
+        var u := (cx - (wh.x - 30.0)) / (wh.w + 60.0)
+        if u > 0.0 and u < 1.0:
+            lift = sin(u * PI) * WATER_LEAP
+    e.y = e.base_y - lift
+    e.sync()
+
+
+## A squirrel at ground level over a water hole falls in, and the crocodile gets it: a whole life,
+## however many health points it had. The diver wades across, and so does a squirrel in the middle
+## of a Matrix Fist (until it next leaves the water).
+func _check_water() -> void:
+    if croc != null:
+        return
+    var hole: WaterHole = null
+    if squirrel.y >= squirrel.ground_y - 0.5:
+        hole = water_at(squirrel.x + squirrel.w / 2.0)
+    if hole == null:
+        water_safe = false
+        return
+    water_safe = water_safe or armored or fist_active
+    if water_safe and not squirrel.game_over:
+        if armored:
+            squirrel.position.y = squirrel.y + DIVER_WADE  # drawn lower: in the water, not on it
+        return
+    _fall_in_water(hole)
+
+
+func _fall_in_water(hole: WaterHole) -> void:
+    invuln_timer = 0.0  # blinking or not, water is water
+    squirrel.sprite.modulate.a = 1.0
+    squirrel.game_over = true
+    _begin_game_over_if_needed()  # (already done if something knocked it out on the way down)
+    over_elapsed = 0.0
+    croc = CrocBite.new()
+    layers["player"].add_child(croc)
+    croc.start(squirrel, hole)
+    audio.sfx("splat")
+
+
+func _end_croc() -> void:
+    if croc != null:
+        croc.queue_free()
+        croc = null
+
+
 ## Darken (or restore) the world for night-mode runs: the sky most, the shots and popups stay bright.
 func _apply_night() -> void:
     var night := Game.is_night(run)
     background.modulate = NIGHT_SKY if night else Color.WHITE
-    for layer_name: String in ["trees", "ground", "air", "boxes", "rainbow"]:
+    for layer_name: String in ["trees", "ground", "air", "front", "boxes", "rainbow"]:
         layers[layer_name].modulate = NIGHT_WORLD if night else Color.WHITE
     layers["clouds"].modulate = NIGHT_SKY.lightened(0.15) if night else Color.WHITE
     layers["player"].modulate = NIGHT_PLAYER if night else Color.WHITE
@@ -1269,7 +1504,7 @@ func _spawn_phoenix() -> void:
 
 
 func _spawn_trees() -> void:
-    if scroll_offset < next_tree:
+    if Game.is_water_run(run) or scroll_offset < next_tree:  # no trees by the water
         return
     var min_gap := 2.0 * 60.0 / scroll_speed  # keep clear of the last box
     if scroll_offset - last_box_spawn < min_gap:
@@ -1290,7 +1525,10 @@ func _spawn_enemy(kind: String, py: float = -1.0) -> Enemy:
     e.scale_for_run(run)
     e.sync()
     # the phoenix is made of fire: its layer is never darkened at night
-    layers["lit" if kind == "phoenix" else ("air" if e.air else "ground")].add_child(e)
+    var layer := "lit" if kind == "phoenix" else ("air" if e.air else "ground")
+    if kind == "plant":
+        layer = "front"  # in front of the clouds, which would otherwise hide its jaws
+    layers[layer].add_child(e)
     enemies.append(e)
     return e
 
@@ -1303,6 +1541,10 @@ func _gap(base: int, extra: int) -> float:
 func _spawn_ground_enemies() -> void:
     if boss_spawned:
         return  # the boss fights alone
+    if water.any(func(wh: WaterHole) -> bool: return wh.x + wh.w > Cfg.SPAWN_X - 40.0):
+        return  # nobody walks in out of the water: they wait for dry ground
+    if _plant_near_spawn():
+        return
     if run_kinds.has("skunk") and scroll_offset >= next_skunk:
         _spawn_enemy("skunk")
         next_skunk = scroll_offset + _gap(SKUNK_SPAWN_DISTANCE, 1000)
@@ -1358,7 +1600,7 @@ func _spawn_rainbow() -> void:
         return
     var candidates: Array[Cloud] = []
     for c in clouds:
-        if c.active and c.y == 250.0 and c.x >= Cfg.SCREEN_W:
+        if c.active and c.y == Game.cloud_rows(run).back() and c.x >= Cfg.SCREEN_W and not _cloud_holds(c, life_pickups):
             candidates.append(c)
     if candidates.is_empty():
         return
@@ -1451,6 +1693,8 @@ func _fire_enemy_shot(e: Enemy, kind: String) -> void:
             es = EnemyShot.create("virus", e.x + e.w * 0.3, e.y + e.h * 0.1, Vector2(sqr.get_center().x, sqr.end.y - 16.0))
         "nut":  # leaves his front paws (the side he faces) and flies straight and level
             es = EnemyShot.create("nut", r.position.x - 12.0, r.position.y + r.size.y * 0.45)
+        "bomb":  # let go from under the alien's machine
+            es = EnemyShot.create("bomb", e.x + e.w * 0.5, e.rect().end.y)
         _:  # "fire": aimed at the squirrel
             var from := Vector2(r.position.x, r.get_center().y)
             es = EnemyShot.create("fire", from.x, from.y, (squirrel.rect().get_center() - from).normalized())
@@ -1463,6 +1707,17 @@ func _fire_enemy_shot(e: Enemy, kind: String) -> void:
             audio.sfx("fireball")
         "virus":
             audio.sfx("throw_pinecone")
+
+
+## The alien's bomb hits the ground: it blows up and leaves a patch of fire that the ground carries.
+func _bomb_lands(bomb: EnemyShot) -> void:
+    var at := Vector2(bomb.x + bomb.w / 2.0, Cfg.SOIL_Y)
+    _add_shot(Shot.create_blast(at - Vector2(0.0, 30.0), 45.0))  # (only for show: the fire is what hurts)
+    var fire := EnemyShot.create("flames", at.x, Cfg.SOIL_Y - EnemyShot.SPECS["flames"]["h"] / 2.0)
+    fire.vx = -scroll_speed
+    layers["shots"].add_child(fire)
+    enemy_shots.append(fire)
+    audio.sfx("boom", 0.1, -4.0)
 
 
 ## A flying chestnut that touches a tree blows up on it (and the blast burns it, see _blast).
@@ -1548,7 +1803,12 @@ func _check_hazards() -> void:
             if t.active and t.rect().intersects(sr) and _crossed(t.prev_x + t.hit_dx(), t.x + t.hit_dx()):
                 _hurt()
         for e in enemies:  # (the boss too: its charge crosses the squirrel like any enemy)
-            if e.hittable() and e.rect().intersects(sr) and _crossed(e.prev_x + e.hit_dx(), e.x + e.hit_dx()):
+            if e.kind == "plant":  # its head bites whatever touches it, once per contact
+                var in_jaws: bool = e.jaws_active() and e.jaws_rect().intersects(sr)
+                if in_jaws and not e.bit:
+                    _hurt()
+                e.bit = in_jaws
+            elif e.hittable() and e.rect().intersects(sr) and _crossed(e.prev_x + e.hit_dx(), e.x + e.hit_dx()):
                 _hurt()
         for es in enemy_shots:  # projectiles hurt on any contact
             if es.active and es.rect().intersects(sr) and not es.hurt_player:

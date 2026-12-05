@@ -15,11 +15,505 @@ func check(cond: bool, msg: String) -> void:
 ## Clear the world and stop all spawning so a test fully controls what is on screen.
 func _quiet(game: Node) -> void:
     game.start_run()
-    for key in ["next_box", "next_tree", "next_skunk", "next_beaver", "next_mole", "next_bird", "next_ptero", "next_croco", "next_life", "next_bee", "next_raccoon", "next_owl"]:
+    for key in ["next_box", "next_tree", "next_skunk", "next_beaver", "next_mole", "next_bird", "next_ptero", "next_croco", "next_life", "next_bee", "next_raccoon", "next_owl", "next_terrain", "next_plant"]:
         game.set(key, 1e9)
 
 
+## A quiet run `run_number` with nothing but the squirrel and the clouds taken away (water tests).
+func _water_world(game: Node, run_number: int) -> void:
+    game.new_game()
+    game.run = run_number
+    _quiet(game)
+    game._clear(game.clouds)
+
+
+## One frame of a water test: no new clouds drifting in.
+func _water_frame(game: Node) -> void:
+    game._clear(game.clouds)
+    game.frame(1.0 / 60.0)
+
+
+## Cross terrain `piece` jumping at the given frames. Returns {"dry": never fell in and got past it,
+## "high": stood on a tier 2 plank}.
+func _cross(game: Node, piece: String, jumps: Array) -> Dictionary:
+    _water_world(game, 13)
+    var start := 330.0
+    game.spawn_terrain_piece(piece, start)
+    var frames := int((start + Game.terrain_length(piece)) / game.scroll_speed) + 40
+    var high := false
+    for i in frames:
+        if jumps.has(i):
+            game.do_jump()
+        _water_frame(game)
+        if game.squirrel.game_over:
+            return {"dry": false, "high": high}
+        high = high or (game.squirrel.velocity_y == 0.0 and absf(game.squirrel.y + game.squirrel.h - Plank.TOPS[2]) < 1.0)
+    return {"dry": true, "high": high}
+
+
+## Look for jump timings (up to three) that cross `piece`; with `by_level_2`, over its level 2
+## platform. Returns {"dry", "high", "jumps"}.
+func _find_way(game: Node, piece: String, by_level_2: bool) -> Dictionary:
+    var any_dry := false
+    for a in range(0, 130, 3):
+        if _cross(game, piece, [a])["dry"]:
+            any_dry = true
+            if not by_level_2:
+                return {"dry": true, "high": false, "jumps": [a]}
+        for b in range(a + 12, a + 70, 3):
+            var two := _cross(game, piece, [a, b])
+            if two["dry"] and (two["high"] or not by_level_2):
+                return {"dry": true, "high": two["high"], "jumps": [a, b]}
+            if by_level_2 and two["high"]:  # up there: a third jump to get past what grows on it
+                for c in range(b + 16, b + 90, 4):
+                    if _cross(game, piece, [a, b, c])["dry"]:
+                        return {"dry": true, "high": true, "jumps": [a, b, c]}
+    return {"dry": any_dry, "high": false, "jumps": []}
+
+
+## Run 15 with its boss just arrived, nothing else on screen.
+func _alien_world(game: Node) -> Enemy:
+    _water_world(game, 15)
+    game.run_time = Game.RUN_SECONDS
+    _water_frame(game)
+    return game.boss
+
+
+## Step (the squirrel blinking, so nothing hurts it) until the alien is in `state`. False if never.
+func _until(game: Node, boss: Enemy, state: String) -> bool:
+    for i in 900:
+        if boss.boss_state == state:
+            return true
+        game.invuln_timer = 1.0
+        _water_frame(game)
+    return false
+
+
+## The alien in its flying machine, boss of run 15.
+func _test_alien(game: Node) -> void:
+    print("alien boss (run 15)")
+    var boss := _alien_world(game)
+    check(boss != null and boss.kind == "boss_alien" and boss.flies() and boss.hp == 24, "the alien flies in at the end of run 15, 24 hp")
+    check(_until(game, boss, "low"), "it comes in low")
+    var low_bottom := boss.rect().end.y
+    check(low_bottom < Cfg.SOIL_Y and low_bottom > Cfg.SOIL_Y - 20.0 and boss.rect().end.x <= Cfg.SCREEN_W, "...hovering just above the ground (%.0f px)" % (Cfg.SOIL_Y - low_bottom))
+    game.acorns = 5
+    game.weapon = "acorn"
+    var before := boss.hp
+    game.do_throw()
+    for i in 90:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+    check(boss.hp == before - 1, "an acorn thrown from the ground hits it while it is low")
+
+    # a whole minute of it: what it does, and where
+    boss = _alien_world(game)
+    var states: Array[String] = []
+    var bombs := 0
+    var bombs_low := 0
+    var highest_bottom := 0.0   # lowest the body gets while it is high up (bombing or flying back)
+    var wrong_frames := 0
+    var leftmost := 9999.0
+    var known := {}
+    var landings: Array[float] = []
+    for i in 3000:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+        if states.is_empty() or states[-1] != boss.boss_state:
+            states.append(boss.boss_state)
+        if boss.boss_state in ["bomb", "return"]:
+            highest_bottom = maxf(highest_bottom, boss.rect().end.y)
+        if (boss.boss_state == "bomb") != (boss.frame_idx >= 3):
+            wrong_frames += 1
+        leftmost = minf(leftmost, boss.x)
+        for es: EnemyShot in game.enemy_shots:
+            if not known.has(es.get_instance_id()):
+                known[es.get_instance_id()] = true
+                if es.kind == "bomb":
+                    bombs += 1
+                    if boss.boss_state != "bomb":
+                        bombs_low += 1
+                elif es.kind == "flames":
+                    landings.append(es.x)
+    check(states.slice(0, 7) == ["enter", "low", "climb", "bomb", "return", "sink", "low"], "it flies low, climbs, bombs, comes back and sinks again %s" % [states.slice(0, 7)])
+    var jump_reach: float = game.squirrel.ground_y + 20.0 - 133.2
+    check(highest_bottom < jump_reach - 50.0, "high up it is out of reach from the ground, even with a jump (its body ends at y %.0f)" % highest_bottom)
+    check(bombs >= 6 and bombs_low == 0, "it drops bombs only on its bombing runs (%d)" % bombs)
+    check(wrong_frames == 0, "frames 1-3 while flying, 4-6 while dropping bombs")
+    check(landings.size() >= 6 and landings.min() > 150.0, "its bombs leave fire on the ground, all ahead of the squirrel (nearest %.0f)" % (landings.min() if not landings.is_empty() else 0.0))
+    check(leftmost > 150.0, "the machine itself never reaches the squirrel (leftmost %.0f)" % leftmost)
+
+    # the fire: it hurts, but every patch can be jumped over, angry alien included
+    for angry: bool in [false, true]:
+        boss = _alien_world(game)
+        boss.enraged = angry
+        game.invuln_timer = 0.0
+        var jumped := 0
+        var hurt := false
+        for i in 3000:
+            game.run_time = Game.RUN_SECONDS
+            var front: float = game.squirrel.x + game.squirrel.w
+            for es: EnemyShot in game.enemy_shots:
+                if es.kind == "flames" and es.x - front < 30.0 and es.x > front - 10.0 and game.squirrel.y >= game.squirrel.ground_y - 0.5:
+                    game.do_jump()
+                    jumped += 1
+                    break
+            _water_frame(game)
+            if game.squirrel.game_over or game.invuln_timer > 0.0:
+                hurt = true
+                break
+        check(not hurt and jumped >= 6, "jumping each fire gets through the %sfight (%d jumps)" % ["angry " if angry else "", jumped])
+    boss = _alien_world(game)
+    game.invuln_timer = 0.0
+    var burnt := false
+    for i in 900:
+        _water_frame(game)
+        if game.squirrel.game_over:
+            burnt = true
+            break
+    check(burnt, "standing still, the squirrel gets burnt")
+
+    # a bomb can be shot down: no fire then
+    boss = _alien_world(game)
+    check(_until(game, boss, "low"), "...")
+    game._clear(game.enemy_shots)
+    var bomb := EnemyShot.create("bomb", 300.0, 470.0)
+    game.layers["shots"].add_child(bomb)
+    game.enemy_shots.append(bomb)
+    bomb.gravity = 0.0
+    bomb.vx = 0.0
+    bomb.y = game.squirrel.ground_y + 10.0
+    game.acorns = 5
+    game.do_throw()
+    for i in 60:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+    check(not game.enemy_shots.has(bomb) and not game.enemy_shots.any(func(es): return es.kind == "flames"), "an acorn shoots a bomb down, and no fire is left")
+
+    # beating it ends the run
+    boss = _alien_world(game)
+    _until(game, boss, "low")
+    game._damage_enemy(boss, boss.hp)
+    for i in 200:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+    check(game.phase == "run_complete" and game.complete_boss, "beating the alien completes run 15")
+    game.new_game()
+
+
+## Runs 13-15: water holes, platforms and the crocodile.
+func _test_water(game: Node) -> void:
+    var dt := 1.0 / 60.0
+    print("water runs (13-15)")
+    check(not Game.is_water_run(1) and not Game.is_water_run(12) and Game.is_water_run(13) and Game.is_water_run(14) and Game.is_water_run(15) and not Game.is_water_run(16) and not Game.is_water_run(25), "only runs 13, 14 and 15 have water")
+    check(Game.is_boss_run(15) and Enemy.create_boss(15 / 3 - 1, 0.0, 0.0).kind == "boss_alien", "run 15 ends with the alien boss")
+    for wr in [12, 13, 14, 15, 16]:
+        game.new_game()
+        game.run = wr
+        game.start_run()
+        var saw := {"water": false, "t1": false, "t2": false, "tree": false, "box": false, "skunk": false}
+        var rows := {}
+        var clash := 0
+        var dry_spawns := true
+        var known := {}
+        for i in 3300:
+            game.run_time = 0.0  # stay in the run
+            game.squirrel.reset()
+            game.squirrel.y = 20.0  # up out of everything's way, so the world never stops
+            game.invuln_timer = 1.0
+            game.frame(dt)
+            saw["water"] = saw["water"] or not game.water.is_empty()
+            for cl in game.clouds:
+                rows[cl.y] = true
+            for pl in game.planks:
+                saw["t%d" % pl.tier] = true
+            saw["tree"] = saw["tree"] or not game.trees.is_empty()
+            saw["box"] = saw["box"] or not game.boxes.is_empty()
+            saw["skunk"] = saw["skunk"] or game.enemies.any(func(e): return e.kind == "skunk")
+            for b in game.boxes:
+                for pl in game.planks:
+                    if b.x < pl.x + pl.w and b.x + b.w > pl.x:
+                        clash += 1
+            for e in game.enemies:
+                if not known.has(e.get_instance_id()):
+                    known[e.get_instance_id()] = true
+                    if not e.air and game.water_at(e.rect().get_center().x) != null:
+                        dry_spawns = false
+        if Game.is_water_run(wr):
+            check(saw["water"] and saw["t1"] and saw["t2"], "run %d has water holes and platforms on both levels" % wr)
+            check(rows.keys() == [Cfg.WATER_CLOUD_ROW], "run %d has a single cloud row %s" % [wr, rows.keys()])
+            check(not saw["tree"] and saw["box"] and saw["skunk"], "run %d has no trees, but still its boxes and skunks" % wr)
+            check(clash == 0 and dry_spawns, "run %d: no box in the way of the platforms, nobody appears in the water (%d clashes)" % [wr, clash])
+        else:
+            check(not saw["water"] and not saw["t1"] and not saw["t2"] and saw["tree"], "run %d has plain ground and its trees" % wr)
+            check(rows.size() == 2 and rows.has(150.0) and rows.has(250.0), "run %d keeps both cloud rows" % wr)
+
+    print("the single cloud row")
+    _water_world(game, 14)
+    var step := Plank.new()
+    step.setup("long", 2, 40.0)
+    game.layers["planks"].add_child(step)
+    game.planks.append(step)
+    game.squirrel.y = Plank.TOPS[2] - game.squirrel.h
+    game.squirrel.sync()
+    game._spawn_cloud(180.0, Cfg.WATER_CLOUD_ROW)
+    game.do_jump()
+    var on_cloud := false
+    for i in 45:
+        game.frame(dt)
+        on_cloud = on_cloud or (game.squirrel.velocity_y == 0.0 and absf(game.squirrel.y + game.squirrel.h - Cfg.WATER_CLOUD_ROW) < 5.0)
+    check(on_cloud, "a jump from a level 2 platform reaches it")
+    check(Plank.TOPS[1] - 133.2 > Cfg.WATER_CLOUD_ROW and Cfg.WATER_CLOUD_ROW < 250.0, "...a jump from level 1 does not, and it sits higher than the usual lower row")
+    _water_world(game, 14)
+    game.next_life = 0.0
+    game.life_spawned = false
+    for i in 300:
+        game.squirrel.reset()
+        game.squirrel.y = 20.0
+        game.invuln_timer = 1.0
+        game.frame(dt)
+        if not game.life_pickups.is_empty():
+            break
+    check(not game.life_pickups.is_empty() and absf(game.life_pickups[0].y + 40.0 - Cfg.WATER_CLOUD_ROW) < 12.0, "the 1UP heart rides on it")
+    _water_world(game, 14)
+    for i in 900:
+        game.squirrel.reset()
+        game.squirrel.y = 20.0
+        game.invuln_timer = 1.0
+        game.frame(dt)
+        if not game.rainbows.is_empty():
+            break
+    check(not game.rainbows.is_empty() and absf(game.rainbows[0].y + 30.0 - Cfg.WATER_CLOUD_ROW) < 20.0, "rainbow acorns ride on it too")
+
+    print("platform heights")
+    var ground_peak := 500.0 - 133.2
+    check(ground_peak < Plank.TOPS[1] and ground_peak > Plank.TOPS[2] and Plank.TOPS[1] - 133.2 < Plank.TOPS[2], "a jump reaches level 1 from the ground, level 2 only from level 1")
+    for level in [1, 2]:
+        _water_world(game, 13)
+        var pl := Plank.new()
+        pl.setup("long", level, 200.0)
+        game.layers["planks"].add_child(pl)
+        game.planks.append(pl)
+        game.do_jump()
+        var stood := false
+        for i in 70:
+            _water_frame(game)
+            stood = stood or absf(game.squirrel.y + game.squirrel.h - Plank.TOPS[level]) < 1.0
+        check(stood == (level == 1), "jumping from the ground %s a level %d platform" % ["lands on" if level == 1 else "does not reach", level])
+    _water_world(game, 13)
+    var low := Plank.new()
+    low.setup("long", 1, 20.0)
+    var top := Plank.new()
+    top.setup("long", 2, 170.0)
+    for pl in [low, top]:
+        game.layers["planks"].add_child(pl)
+        game.planks.append(pl)
+    game.squirrel.y = Plank.TOPS[1] - game.squirrel.h
+    game.do_jump()
+    for i in 40:
+        _water_frame(game)
+    check(absf(game.squirrel.y + game.squirrel.h - Plank.TOPS[2]) < 1.0, "from a level 1 platform a jump lands on level 2")
+    for i in 100:
+        _water_frame(game)
+    check(game.squirrel.y == game.squirrel.ground_y and not game.squirrel.game_over, "when the platform has gone by, the squirrel drops back down")
+
+    print("every stretch of terrain can be crossed")
+    for piece in Game.TERRAIN:
+        var idle := _cross(game, piece, [])
+        check(not idle["dry"], "%s: doing nothing ends badly" % piece)
+        var needs_high: bool = Game.TERRAIN[piece]["planks"].any(func(pd): return pd[2] == 2)
+        var found := _find_way(game, piece, needs_high)
+        check(found["dry"], "%s can be crossed dry and unbitten" % piece)
+        if needs_high:
+            check(found["high"], "%s: its level 2 platform can be reached by way of level 1, and left again (jumps at %s)" % [piece, found["jumps"]])
+
+    print("falling into the water")
+    _water_world(game, 13)
+    game.loadout.health_level = 2
+    game.health = game.loadout.max_health()
+    var lives_before: int = game.loadout.lives
+    game.spawn_terrain_piece("puddle", 100.0)
+    var fell := false
+    for i in 30:
+        _water_frame(game)
+        if game.croc != null:
+            fell = true
+            break
+    check(fell and game.squirrel.game_over, "walking into a water hole: the squirrel falls in and a crocodile appears")
+    check(game.health == 3 and game.loadout.lives == lives_before - 1, "it costs a whole life, whatever the health (%d lives)" % game.loadout.lives)
+    var hole_x: float = game.water[0].x
+    for i in 55:
+        _water_frame(game)
+    check(game.croc != null and game.croc.chomped and not game.squirrel.visible and game.water[0].x == hole_x, "the crocodile eats it (the world holds still)")
+    for i in 90:
+        _water_frame(game)
+        if game.croc == null:
+            break
+    check(game.croc == null and not game.squirrel.game_over and game.squirrel.visible, "then the squirrel is back")
+    check(game.squirrel.y == game.squirrel.ground_y and game.water_at(game.squirrel.x + 20.0) == null and game.water.is_empty() and game.health == 3, "...on dry land, with its health refilled")
+    for i in 30:
+        _water_frame(game)
+    check(game.loadout.lives == lives_before - 1 and not game.squirrel.game_over, "only one life was lost")
+    _water_world(game, 14)
+    game.spawn_terrain_piece("puddle", 62.0)
+    game.invuln_timer = 2.0
+    _water_frame(game)
+    check(game.croc != null and game.squirrel.game_over, "a blinking (invulnerable) squirrel drowns just the same")
+    _water_world(game, 13)
+    game.loadout.lives = 1
+    game.spawn_terrain_piece("puddle", 62.0)
+    for i in 260:
+        _water_frame(game)
+    check(game.loadout.lives == 0 and game.squirrel.game_over and game._hud_state()["show_menu"], "on the last life it is game over")
+    game.new_game()
+    check(game.croc == null and game.water.is_empty() and game.squirrel.visible, "a new game clears the water and the crocodile")
+    _water_world(game, 13)
+    var raft := Plank.new()
+    raft.setup("long", 1, 20.0)
+    game.layers["planks"].add_child(raft)
+    game.planks.append(raft)
+    game.spawn_terrain_piece("puddle", 20.0)
+    game.squirrel.y = Plank.TOPS[1] - game.squirrel.h
+    for i in 15:
+        _water_frame(game)
+    check(game.croc == null and not game.squirrel.game_over, "on a platform above the water it is safe")
+    _water_world(game, 13)
+    game.armored = true
+    game.armor_hp = 1
+    game.spawn_terrain_piece("puddle", 62.0)
+    for i in 5:
+        _water_frame(game)
+    check(game.croc == null and not game.squirrel.game_over, "the diver (who cannot jump) wades across")
+    game._hurt()
+    _water_frame(game)
+    check(not game.armored and game.croc == null, "...even if the armor breaks half way")
+    _water_world(game, 13)
+    game.loadout.fists = 1
+    game.spawn_terrain_piece("puddle", 75.0)
+    game.use_fist()
+    for i in 5:
+        _water_frame(game)
+    check(game.fist_active and game.croc == null, "the Matrix Fist is not interrupted by the water")
+
+    print("carnivorous plants")
+    _water_world(game, 13)
+    var floor_plant: Enemy = game._spawn_enemy("plant")
+    floor_plant.x = 420.0
+    floor_plant.prev_x = 420.0
+    var states: Array[String] = []
+    var frames_seen := {}
+    for i in 90:
+        _water_frame(game)
+        if states.is_empty() or states.back() != floor_plant.ai_state:
+            states.append(floor_plant.ai_state)
+        frames_seen[floor_plant.frame_idx] = true
+        if game.squirrel.game_over:
+            break
+    check(floor_plant.kind == "plant" and states.slice(0, 3) == ["wait", "warn", "bite"], "a plant waits, warns, then bites as the squirrel comes by %s" % [states])
+    check(game.squirrel.game_over and game.loadout.lives == 2, "walking into its bite costs the life")
+    check(frames_seen.has(0) and frames_seen.size() >= 3, "...with its head lunging and its jaws opening")
+    var clear_jumps: Array[int] = []
+    for a in range(0, 70):
+        _water_world(game, 13)
+        var hopped: Enemy = game._spawn_enemy("plant")
+        hopped.x = 330.0
+        hopped.prev_x = 330.0
+        for i in 110:
+            if i == a:
+                game.do_jump()
+            _water_frame(game)
+        if not game.squirrel.game_over:
+            clear_jumps.append(a)
+    check(clear_jumps.size() >= 8, "it can be jumped over, with time to spare (%d frames of timing)" % clear_jumps.size())
+    _water_world(game, 13)
+    game.loadout.health_level = 2
+    game.health = 3
+    var biter: Enemy = game._spawn_enemy("plant")
+    biter.x = 200.0
+    biter.prev_x = 200.0
+    for i in 70:
+        _water_frame(game)
+    check(game.health == 2 and not game.squirrel.game_over, "one bite costs one health point (health %d)" % game.health)
+    _water_world(game, 13)
+    var resting: Enemy = game._spawn_enemy("plant")
+    resting.x = 30.0
+    resting.ai_state = "rest"
+    resting._show_frame(1)
+    _water_frame(game)
+    check(not resting.jaws_active() and not game.squirrel.game_over, "a plant resting after its bite is harmless")
+    _water_world(game, 13)
+    game.acorns = 20
+    var target: Enemy = game._spawn_enemy("plant")
+    target.x = 300.0
+    var shots_taken := 0
+    while target.hittable() and shots_taken < 12:
+        game.do_throw()
+        shots_taken += 1
+        for i in 14:
+            game.invuln_timer = 1.0
+            _water_frame(game)
+        target.x = 300.0
+    check(target.defeated and shots_taken == target.max_hp, "acorns kill it (%d of them in run 13)" % shots_taken)
+    _water_world(game, 13)
+    game.spawn_terrain_piece("garden", 300.0)
+    var potted: Enemy = game.enemies[0]
+    for i in 20:
+        _water_frame(game)
+    check(potted.kind == "plant" and potted.air and absf(potted.y + potted.h - Plank.TOPS[1]) < 0.1 and potted.x > game.planks[0].x and potted.x + potted.w <= game.planks[0].x + game.planks[0].w, "a plant grows on a platform and travels with it")
+    check(not game._platforms().has(potted), "nobody can stand on a plant")
+    for wr in [12, 13, 16]:
+        game.new_game()
+        game.run = wr
+        game.start_run()
+        var on_floor := {}
+        var on_planks := {}
+        var in_water := 0
+        for i in 3300:
+            game.run_time = 0.0
+            game.squirrel.reset()
+            game.squirrel.y = 20.0
+            game.invuln_timer = 1.0
+            game.frame(dt)
+            for e in game.enemies:
+                if e.kind == "plant":
+                    (on_planks if e.air else on_floor)[e.get_instance_id()] = true
+                    if not e.air and (game.water_at(e.x + 5.0) != null or game.water_at(e.x + e.w - 5.0) != null):
+                        in_water += 1
+        if Game.is_water_run(wr):
+            check(on_floor.size() >= 2 and on_planks.size() >= 2 and in_water == 0, "run %d has plants on the floor (%d) and on platforms (%d), none in the water" % [wr, on_floor.size(), on_planks.size()])
+        else:
+            check(on_floor.is_empty() and on_planks.is_empty(), "run %d has no plants" % wr)
+
+    print("opponents and the boss on the water runs")
+    _water_world(game, 14)
+    game.spawn_terrain_piece("puddle", 400.0)
+    var swimmer: Enemy = game._spawn_enemy("beaver")
+    swimmer.x = 520.0
+    var highest := 0.0
+    for i in 60:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+        if swimmer.active:
+            highest = maxf(highest, swimmer.base_y - swimmer.y)
+    check(highest > Game.WATER_LEAP * 0.8, "a ground opponent jumps over the water (%.0f px)" % highest)
+    _water_world(game, 15)
+    game.next_terrain = 0.0
+    game.run_time = Game.RUN_SECONDS
+    game.spawn_terrain_piece("puddle", 900.0)
+    _water_frame(game)
+    check(game.boss != null and game.boss.kind == "boss_alien", "run 15 ends with the boss")
+    game.next_terrain = 0.0
+    for i in 20:
+        game.invuln_timer = 1.0
+        _water_frame(game)
+    check(game.water.is_empty() and game.planks.is_empty(), "the boss is fought on solid ground")
+    game.new_game()
+
+
 func _initialize() -> void:
+    # the tests expect a plain new game, whatever the shell has set
+    OS.unset_environment("START_AT")
+    OS.unset_environment("START_WITH_HEALTH_POINTS")
     # never touch the real save file
     Profile.save_path = "user://smoke_test.cfg"
     DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.save_path))
@@ -1201,6 +1695,32 @@ func _initialize() -> void:
     game.new_game()
     check(game.run == 1, "...and unsetting it brings run 1 back")
 
+    print("START_WITH_HEALTH_POINTS")
+    check(Game.first_health() == Weapons.START_HEALTH and game.health == 1, "START_WITH_HEALTH_POINTS unset: 1 health point per life")
+    OS.set_environment("START_WITH_HEALTH_POINTS", "4")
+    game.new_game()
+    check(game.health == 4 and game.loadout.max_health() == 4, "START_WITH_HEALTH_POINTS=4: a new game starts with 4 health points")
+    game._hurt()
+    check(game.health == 3 and not game.squirrel.game_over, "...a hit takes one of them")
+    var hp_lives: int = game.loadout.lives
+    for i in 3:
+        game.invuln_timer = 0.0
+        game._hurt()
+    game._begin_game_over_if_needed()
+    for i in 200:
+        game.frame(1.0 / 60.0)
+        if game.loadout.lives < hp_lives and not game.squirrel.game_over:
+            break
+    check(game.loadout.lives == hp_lives - 1 and game.health == 4, "...and the next life starts with 4 again")
+    game.loadout.coins = 100
+    check(game.loadout.buy_health() and game.loadout.max_health() == 5, "...the shop's \"More health\" still adds to it")
+    for bad in ["", "abc", "0", "-4", "2.5"]:
+        OS.set_environment("START_WITH_HEALTH_POINTS", bad)
+        check(Game.first_health() == 1, "START_WITH_HEALTH_POINTS=\"%s\" is ignored: 1" % bad)
+    OS.unset_environment("START_WITH_HEALTH_POINTS")
+    game.new_game()
+    check(game.health == 1, "...and unsetting it brings 1 back")
+
     print("opponents per run")
     var opk_none_avail := func(_k: String) -> bool: return false
     var opk_all_avail := func(_k: String) -> bool: return true
@@ -1637,8 +2157,9 @@ func _initialize() -> void:
     for tier in 8:
         var bb := Enemy.create_boss(tier, 0.0, 0.0)
         boss_kinds.append(bb.kind)
-        check(bb.rect().size.y <= 125.0 and bb.hp >= 10, "boss %s (tier %d) is jumpable (%.0f px tall) and tough (%d hp)" % [bb.kind, tier, bb.rect().size.y, bb.hp])
-    check(boss_kinds == ["boss_beaver", "boss_boar", "boss_virus", "boss_cyclop", "boss_beaver", "boss_boar", "boss_virus", "boss_cyclop"], "bosses cycle beaver, boar, virus monster, cyclops %s" % [boss_kinds])
+        check((bb.flies() or bb.rect().size.y <= 125.0) and bb.hp >= 10, "boss %s (tier %d) is jumpable unless it flies (%.0f px tall) and tough (%d hp)" % [bb.kind, tier, bb.rect().size.y, bb.hp])
+    check(boss_kinds == ["boss_beaver", "boss_boar", "boss_virus", "boss_cyclop", "boss_alien", "boss_boar", "boss_virus", "boss_cyclop"], "bosses cycle beaver, boar, virus monster, cyclops, with the alien at run 15 %s" % [boss_kinds])
+    check(Enemy.create_boss(0, 0.0, 0.0).kind == "boss_beaver" and Enemy.create_boss(8, 0.0, 0.0).kind == "boss_beaver", "runs 3 and 27 keep the beaver")
     check(Enemy.create_boss(3, 0.0, 0.0).kind == "boss_cyclop" and Enemy.create_boss(3, 0.0, 0.0).hp == 36 and Enemy.create_boss(7, 0.0, 0.0).hp == 42, "the cyclops (run 12) has 36 hp, 6 more on the next cycle")
     game.new_game()
     game.run = 12
@@ -2148,6 +2669,9 @@ func _initialize() -> void:
     check(Lang.t("Welcome! Take a look at my wares.").begins_with("Bienvenue") and Lang.t("Ready for the next run?").begins_with("Prêt"), "the shop texts are translated")
     Lang.current = "en"
     game.new_game()
+
+    _test_water(game)
+    _test_alien(game)
 
     DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.save_path))
     print("")
