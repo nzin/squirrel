@@ -48,4 +48,4 @@ func _reposition(progress: float) -> void:
 
 
 func _draw() -> void:
-    Shot.draw_acorn(self, w, h)
+    Shot.draw_regular_acorn(self, w, h, true)

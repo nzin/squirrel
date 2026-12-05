@@ -143,7 +143,7 @@ const KINDS := {
     # fire, then blink red and charge across the screen - jump over (or onto) them.
     "boss_beaver": {
         "hit": Rect2(0.06, 0.14, 0.91, 0.84), "coins": 40, "boss": true,
-        "w": 230.0, "h": 102.0, "air": false, "hp": 10,
+        "w": 230.0, "h": 102.0, "air": false, "hp": 15,
         "frames": ["beaver1.png", "beaver2.png", "beaver3.png"],
         "interval": 0.2, "random_frames": false, "forward": 0.0, "fall_vx": -1.0,
     },
@@ -153,7 +153,7 @@ const KINDS := {
     # entry overrides frames, size and hitbox.
     "boss_boar": {
         "hit": Rect2(0.07, 0.42, 0.86, 0.57), "coins": 60, "boss": true,
-        "w": 230.0, "h": 136.0, "air": false, "hp": 14,
+        "w": 230.0, "h": 136.0, "air": false, "hp": 21,
         "frames": ["croco1.png", "croco2.png", "croco3.png"],
         "interval": 0.5, "random_frames": false, "forward": 0.0, "fall_vx": -1.0,
         "private": {
@@ -171,7 +171,7 @@ const KINDS := {
     # without it a giant beaver takes its place (earthquakes and all, just without the poses).
     "boss_cyclop": {
         "hit": Rect2(0.04, 0.53, 0.84, 0.47), "coins": 100, "boss": true, "quakes": true,
-        "w": 230.0, "h": 102.0, "air": false, "hp": 24,
+        "w": 230.0, "h": 102.0, "air": false, "hp": 36,
         "frames": ["beaver1.png", "beaver2.png", "beaver3.png"],
         "interval": 0.2, "random_frames": false, "forward": 0.0, "fall_vx": -1.0,
         "private": {
@@ -191,7 +191,7 @@ const KINDS := {
     },
     "boss_virus": {
         "hit": Rect2(0.04, 0.53, 0.84, 0.47), "coins": 80, "boss": true, "lobs_virus": true,
-        "w": 210.0, "h": 166.0, "air": false, "hp": 18,
+        "w": 210.0, "h": 166.0, "air": false, "hp": 27,
         "frames": ["skunk_1.png", "skunk_2.png", "skunk_3.png"],
         "interval": 0.6, "random_frames": false, "forward": 0.0, "fall_vx": -1.0,
         "private": {
@@ -341,7 +341,7 @@ static func private_art_available(kind_cfg: Dictionary) -> bool:
 ## The boss for the n-th boss run (0-based). Later cycles have more hp.
 static func create_boss(tier: int, px: float, py: float) -> Enemy:
     var e := Enemy.create(BOSSES[tier % BOSSES.size()], px, py)
-    e.hp += 4 * (tier / BOSSES.size())
+    e.hp += 6 * (tier / BOSSES.size())
     e.max_hp = e.hp
     return e
 
