@@ -204,7 +204,7 @@ func refresh(st: Dictionary) -> void:
     bar_bottom.size.y = LETTERBOX * m
     bar_bottom.position.y = Cfg.SCREEN_H - LETTERBOX * m
     # black HUD text would vanish on the black cinematic bars
-    var ink := Color.WHITE if (m > 0.35 or st.get("night", false)) else Color.BLACK
+    var ink := Color.WHITE if (m > 0.35 or st.get("night", false) or st.get("moon", false)) else Color.BLACK
     for l: Label in [score_label, acorn_label, weapon_label, run_label, health_label, fist_label, chestnut_label, bee_label]:
         l.add_theme_color_override("font_color", ink)
 

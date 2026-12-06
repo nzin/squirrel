@@ -9,6 +9,7 @@ const SOIL_HEIGHT := 100
 const SOIL_Y := SCREEN_H - SOIL_HEIGHT  # 500: top of the ground strip
 
 const GRAVITY := 0.8
+const MOON_GRAVITY := 0.5   # the share of it felt on the moon: jumps go twice as high and last twice as long
 const JUMP_STRENGTH := -15.0
 const SCROLL_SPEED := 3.0  # world scroll in px per physics tick (60/s)
 const MAX_JUMP_HEIGHT := 15.0 * 15.0 / (2.0 * 0.8)  # ~140 px
@@ -24,6 +25,9 @@ const ASSET_DIR := "res://assets/"
 ## Slow-motion factor (1 = normal). Game sets it every tick; every moving
 ## thing multiplies its per-tick movement by it so slow-mo stays smooth.
 static var time_scale := 1.0
+
+## The share of its usual gravity that every jump feels (1 = on earth). Game sets it for each run.
+static var gravity_scale := 1.0
 
 
 static func tex(file: String) -> Texture2D:
