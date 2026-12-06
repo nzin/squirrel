@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the space tank art (moon runs, 16-18) in godot/private/ from thirteen screenshot source
+"""Builds the space tank art (moon runs, 13-15) in godot/private/ from thirteen screenshot source
 frames (a red tank with spikes on blue tracks, facing left, on a flat grey background).
 
     python3 tools/make_space_tank_art.py misc/space_tank/tank_{01,02,03,04,05,06,07,08,09,10,11,12,13}.png

@@ -1,6 +1,6 @@
 class_name Torch
 extends Entity
-## Night-mode scenery (runs 10-12): a candle in a cage on a pole, with an animated flame and a warm
+## Night-mode scenery (runs 7-9): a candle in a cage on a pole, with an animated flame and a warm
 ## glow. It scrolls with the ground, behind everything, and is not an obstacle.
 ## The pictures are licensed and local-only (godot/private/torch.png and flame_1..7.png, see
 ## CREDITS.md); without them a drawn torch and a flickering drawn flame are used.

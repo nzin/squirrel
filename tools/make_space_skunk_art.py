@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the space skunk of the moon runs (16-18): the three skunk frames with a glass space helmet
+"""Builds the space skunk of the moon runs (13-15): the three skunk frames with a glass space helmet
 (collar ring and antenna included) over the head.
 
     python3 tools/make_space_skunk_art.py

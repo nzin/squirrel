@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the scrolling moon background (runs 16-18) in godot/private/ from one 1920x1200 source
+"""Builds the scrolling moon background (runs 13-15) in godot/private/ from one 1920x1200 source
 picture: a flat-colour moon landscape under a navy sky with stars and two planets.
 
     python3 tools/make_moon_art.py misc/moon/moon.jpg

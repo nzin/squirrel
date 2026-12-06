@@ -15,24 +15,24 @@ func check(cond: bool, msg: String) -> void:
 ## Clear the world and stop all spawning so a test fully controls what is on screen.
 func _quiet(game: Node) -> void:
     game.start_run()
-    for key in ["next_box", "next_tree", "next_skunk", "next_beaver", "next_mole", "next_bird", "next_ptero", "next_croco", "next_life", "next_bee", "next_raccoon", "next_owl", "next_terrain", "next_plant", "next_spaceman", "next_tank", "next_narwhal", "next_sea_mecha", "next_chest"]:
+    for key in ["next_box", "next_tree", "next_skunk", "next_beaver", "next_mole", "next_bird", "next_ptero", "next_croco", "next_life", "next_bee", "next_raccoon", "next_owl", "next_terrain", "next_plant", "next_spaceman", "next_tank", "next_narwhal", "next_piranha", "next_sea_mecha", "next_chest"]:
         game.set(key, 1e9)
 
 
-## The rock golem, the boss of run 18 (on the moon).
+## The rock golem, the boss of run 15 (on the moon).
 func _test_golem(game: Node) -> void:
     print("rock golem")
     var dt := 1.0 / 60.0
     game.new_game()
-    game.run = 18
+    game.run = 15
     _quiet(game)
     game.run_time = Game.RUN_SECONDS - 0.01
     game.frame(dt)
     game.frame(dt)
-    check(game.boss != null and game.boss.kind == "boss_golem" and game.boss.hp == 30 and not game.boss.flies(), "the rock golem walks in at the end of run 18, 30 hp")
-    check(Enemy.create_boss(1, 0.0, 0.0).kind == "boss_boar" and Enemy.create_boss(9, 0.0, 0.0).kind == "boss_boar", "...runs 6 and 30 keep the boar")
+    check(game.boss != null and game.boss.kind == "boss_golem" and game.boss.hp == 30 and not game.boss.flies(), "the rock golem walks in at the end of run 15, 30 hp")
+    check(Enemy.create_boss(1, 0.0, 0.0).kind == "boss_boar" and Enemy.create_boss(7, 0.0, 0.0).kind == "boss_boar", "...runs 6 and 24 keep the boar")
     var art: bool = Enemy.private_art_available(Enemy.KINDS["boss_golem"])
-    var g := Enemy.create_boss(5, Cfg.SPAWN_X, 0.0)
+    var g := Enemy.create_boss(4, Cfg.SPAWN_X, 0.0)
     g.y = Cfg.SOIL_Y - g.h
     var ground := g.y
     var frames := {"walk": {}, "throw": {}, "slam": {}}
@@ -70,9 +70,9 @@ func _test_golem(game: Node) -> void:
     # its boulder: lethal where it lands, jumped over, shot down
     for jumps in [false, true]:
         game.new_game()
-        game.run = 18
+        game.run = 15
         _quiet(game)
-        var thrower := Enemy.create_boss(5, 510.0, 0.0)
+        var thrower := Enemy.create_boss(4, 510.0, 0.0)
         thrower.y = Cfg.SOIL_Y - thrower.h
         game._fire_enemy_shot(thrower, "rock")
         var rock: EnemyShot = game.enemy_shots[game.enemy_shots.size() - 1]
@@ -94,9 +94,9 @@ func _test_golem(game: Node) -> void:
     check(not falling.active, "...and an acorn shoots it down")
     # the wave of its slam
     game.new_game()
-    game.run = 18
+    game.run = 15
     _quiet(game)
-    var slammer := Enemy.create_boss(5, 510.0, 0.0)
+    var slammer := Enemy.create_boss(4, 510.0, 0.0)
     slammer.y = Cfg.SOIL_Y - slammer.h
     game.shake = 0.0
     game._fire_enemy_shot(slammer, "moonquake")
@@ -104,10 +104,10 @@ func _test_golem(game: Node) -> void:
     check(wave.kind == "moonquake" and wave.vx < 0.0 and absf(wave.y + wave.h - Cfg.SOIL_Y) < 1.0 and game.shake > 0.0, "the slam sends a wave of moon rock along the ground and shakes the screen")
     # the charge is jumped with a moon jump
     game.new_game()
-    game.run = 18
+    game.run = 15
     _quiet(game)
-    var charger := Enemy.create_boss(5, 540.0, 0.0)
-    charger.scale_for_run(18)
+    var charger := Enemy.create_boss(4, 540.0, 0.0)
+    charger.scale_for_run(15)
     charger.y = Cfg.SOIL_Y - charger.h
     charger.boss_state = "charge"
     game.boss = charger
@@ -136,9 +136,9 @@ func _test_helmet(game: Node) -> void:
         game.start_run()
         if game.squirrel.helmet:
             worn.append(n)
-    check(worn == [16, 17, 18], "the squirrel wears a space helmet in runs 16-18 only %s" % [worn])
+    check(worn == [13, 14, 15], "the squirrel wears a space helmet in runs 13-15 only %s" % [worn])
     game.new_game()
-    game.run = 16
+    game.run = 13
     _quiet(game)
     var s: Squirrel = game.squirrel
     var tex: Texture2D = s.sprite.texture
@@ -158,14 +158,14 @@ func _test_helmet(game: Node) -> void:
     s.reset()
     check(s.helmet and s.sprite.texture == tex, "it is still on after losing a life")
     game.new_game()
-    game.run = 17
+    game.run = 14
     game.loadout.armor_ready = true
     game.start_run()
     game._hurt()
     game.armor_hp = 1
     game._hurt()
     check(not game.armored and s.helmet and s.sprite.texture == tex, "...and when the Diver Armor breaks up there")
-    game.run = 19
+    game.run = 16
     game.start_run()
     check(not s.helmet and s.sprite.texture == base and s.sprite.position == Vector2(20, 20), "back on Earth it comes off")
     game.new_game()
@@ -175,13 +175,13 @@ func _test_helmet(game: Node) -> void:
 func _test_tank(game: Node) -> void:
     print("space tank")
     var dt := 1.0 / 60.0
-    check(not Game.kinds_for_run(28).has("space_tank") and Game.kinds_for_run(28).has("croco") and not Game.kinds_for_run(4).has("space_tank"), "no tank off the moon, where the crocodile stays")
+    check(not Game.kinds_for_run(22).has("space_tank") and Game.kinds_for_run(22).has("croco") and not Game.kinds_for_run(4).has("space_tank"), "no tank off the moon, where the crocodile stays")
     var art: bool = Enemy.private_art_available(Enemy.KINDS["space_tank"])
     game.new_game()
-    game.run = 16
+    game.run = 13
     _quiet(game)
     var tank: Enemy = game._spawn_enemy("space_tank")
-    check(tank.hp == 8 and not tank.air and absf(tank.rect().end.y - Cfg.SOIL_Y) < 1.0, "a tank drives in on the ground, 8 hp in run 16")
+    check(tank.hp == 7 and not tank.air and absf(tank.rect().end.y - Cfg.SOIL_Y) < 1.0, "a tank drives in on the ground, 7 hp in run 13")
     var shut := tank.rect().size.y
     var states: Array[String] = []
     var frames := {}
@@ -218,7 +218,7 @@ func _test_tank(game: Node) -> void:
     # its fireball: level, lethal to a squirrel on the ground, jumped over, shot down
     for jumps in [false, true]:
         game.new_game()
-        game.run = 16
+        game.run = 13
         _quiet(game)
         var gunner := Enemy.create("space_tank", 420.0, Cfg.SOIL_Y - 92.0)
         game._fire_enemy_shot(gunner, "cannon")
@@ -244,7 +244,7 @@ func _test_tank(game: Node) -> void:
     check(not level.active, "...an acorn shoots it down")
     # one jump takes the squirrel over the fireball and the tank behind it
     game.new_game()
-    game.run = 16
+    game.run = 13
     _quiet(game)
     var foe: Enemy = game._spawn_enemy("space_tank")
     var leapt := false
@@ -270,11 +270,11 @@ func _through_fade(game: Node) -> void:
         _water_frame(game)
 
 
-## The dive levels (13b-15b): falling into the water in the Diver Armor.
+## The dive levels (10b-12b): falling into the water in the Diver Armor.
 func _test_underwater(game: Node) -> void:
     print("underwater levels")
     var dt := 1.0 / 60.0
-    _water_world(game, 13)
+    _water_world(game, 10)
     game.loadout.armor_ready = true
     _quiet(game)
     game._clear(game.clouds)
@@ -286,12 +286,13 @@ func _test_underwater(game: Node) -> void:
     check(game.croc == null and game.fade_dir == 1 and not game.squirrel.game_over, "the diver falls in the water: no crocodile, the screen fades")
     var clock: float = game.run_time
     _through_fade(game)
-    game.next_narwhal = 1e9  # (an empty sea while the swimming is tried; no walkers in 13b)
+    game.next_narwhal = 1e9  # (an empty sea while the swimming is tried; no walkers in 10b)
     game.next_chest = 1e9
+    game.next_piranha = 1e9
     check(game.underwater and game.background.underwater and game.squirrel.swimming and game.phase == "run", "...and it dives into the underwater level")
     check(game.loadout.lives == lives and game.armored and game.armor_hp == 3 and game.acorns == 7, "...keeping its lives, armor and acorns")
     check(absf(game.run_time - clock) < 0.1 and game.water.is_empty() and game.announce_text == "DIVE!", "...on the same clock, the water holes left above")
-    check(game._hud_state()["underwater"] and game.run == 13, "it is still run 13 (shown as 13b)")
+    check(game._hud_state()["underwater"] and game.run == 10, "it is still run 10 (shown as 10b)")
     var y0: float = game.squirrel.y
     for i in 20:
         game.frame(dt)
@@ -323,17 +324,17 @@ func _test_underwater(game: Node) -> void:
     game.run_time = Game.RUN_SECONDS - 0.01
     game.frame(dt)
     game.frame(dt)
-    check(game.phase == "run_complete" and game._hud_state()["banner_text"].begins_with("RUN 13b COMPLETE"), "the end of the clock completes run 13b")
+    check(game.phase == "run_complete" and game._hud_state()["banner_text"].begins_with("RUN 10b COMPLETE"), "the end of the clock completes run 10b")
     for i in 400:
         game.frame(dt)
         if game.phase == "shop":
             break
     check(game.phase == "shop", "...then comes the shop")
     game._begin_next_run()
-    check(game.run == 14 and not game.underwater and not game.background.underwater and not game.squirrel.swimming and not game.armored, "...and run 14, back on land")
+    check(game.run == 11 and not game.underwater and not game.background.underwater and not game.squirrel.swimming and not game.armored, "...and run 11, back on land")
 
     game.new_game()  # (not quiet: everything is due to appear)
-    game.run = 14
+    game.run = 11
     game.start_run()
     game.armored = true
     game.armor_hp = 3
@@ -346,9 +347,9 @@ func _test_underwater(game: Node) -> void:
         for e: Enemy in game.enemies:
             kinds[e.kind] = true
         met += game.boxes.size() + game.trees.size() + game.water.size() + game.planks.size() + game.clouds.size() + game.rainbows.size() + game.life_pickups.size() + game.torches.size()
-    check(game.underwater and met == 0 and kinds.size() == 2 and kinds.has("narwhal") and kinds.has("sea_mecha") and not game.squirrel.game_over, "only narwhals and sea bed walkers come along in 14b %s" % [kinds.keys()])
+    check(game.underwater and met == 0 and kinds.size() == 2 and kinds.has("narwhal") and kinds.has("sea_mecha") and not game.squirrel.game_over, "only narwhals and sea bed walkers come along in 11b %s" % [kinds.keys()])
     var in_sea := {}
-    for n: int in [13, 15]:
+    for n: int in [10, 12]:
         _water_world(game, n)
         game.armored = true
         game.armor_hp = 3
@@ -360,21 +361,23 @@ func _test_underwater(game: Node) -> void:
             for e: Enemy in game.enemies:
                 found[e.kind] = true
         in_sea[n] = found
-    check(in_sea[13].keys() == ["narwhal"] and in_sea[15].has("sea_mecha") and in_sea[15].has("narwhal"), "...13b has narwhals only, 15b both")
+    check(in_sea[10].keys() == ["narwhal"] and in_sea[12].has("sea_mecha") and in_sea[12].has("narwhal"), "...10b has narwhals only, 12b both")
+    check(in_sea[12].has("piranha") and not kinds.has("piranha"), "...and piranhas swim in 12b only")
     _test_narwhal(game)
     _test_sea_mecha(game)
     _test_chests(game)
+    _test_piranha(game)
 
-    _water_world(game, 15)
+    _water_world(game, 12)
     game.armored = true
     game.armor_hp = 3
     game.spawn_terrain_piece("puddle", 62.0)
     _water_frame(game)
     _through_fade(game)
-    check(game.underwater and game._hud_state()["is_boss_run"] and game.boss == null, "run 15b is a boss run")
+    check(game.underwater and game._hud_state()["is_boss_run"] and game.boss == null, "run 12b is a boss run")
     _test_octopus(game)
 
-    _water_world(game, 13)
+    _water_world(game, 10)
     game.spawn_terrain_piece("puddle", 62.0)
     _water_frame(game)
     check(game.croc != null and game.fade_dir == 0 and not game.underwater, "without the armor the crocodile still has its meal")
@@ -385,19 +388,20 @@ func _test_underwater(game: Node) -> void:
     game.new_game()
     check(not game.armored, "...and not without it")
     Lang.current = "fr"
-    check(Lang.t("DIVE!") == "PLONGÉE !" and Lang.t("RUN %db COMPLETE", [13]) == "MANCHE 13b TERMINÉE", "the dive is translated")
+    check(Lang.t("DIVE!") == "PLONGÉE !" and Lang.t("RUN %db COMPLETE", [10]) == "MANCHE 10b TERMINÉE", "the dive is translated")
     Lang.current = "en"
 
 
-## A quiet dive level of run 13 with the diver at height `at_y`.
+## A quiet dive level of run 10 with the diver at height `at_y`.
 func _sea(game: Node, at_y: float) -> void:
-    _water_world(game, 13)
+    _water_world(game, 10)
     game.armored = true
     game.armor_hp = 3
     game._enter_underwater()
     game.next_narwhal = 1e9
     game.next_sea_mecha = 1e9
     game.next_chest = 1e9
+    game.next_piranha = 1e9
     game.squirrel.y = at_y
 
 
@@ -422,7 +426,7 @@ func _test_narwhal(game: Node) -> void:
     print("narwhal")
     _sea(game, 300.0)
     var n: Enemy = game._spawn_enemy("narwhal", 200.0)
-    check(n.hp == 5 and n.sprite != null and not game.squirrel.game_over, "a narwhal has 5 hp in run 13, and a picture")
+    check(n.hp == 4 and n.sprite != null and not game.squirrel.game_over, "a narwhal has 4 hp in run 10, and a picture")
     var hold := func(_i: int, _n: Enemy) -> void:
         game.squirrel.y = 330.0
         game.squirrel.velocity_y = -Squirrel.SWIM_SINK
@@ -453,7 +457,7 @@ func _test_narwhal(game: Node) -> void:
         if i % 12 == 0 and not target.defeated and target.x > 150.0:
             game.do_throw()
         game.frame(1.0 / 60.0)
-    check(target.defeated and game.loadout.coins == coins + 8, "five harpoons defeat it, for 8 coins")
+    check(target.defeated and game.loadout.coins == coins + 8, "four harpoons defeat it, for 8 coins")
     _sea(game, 300.0)
     game.armor_hp = 1
     game._hurt()
@@ -468,15 +472,16 @@ func _test_narwhal(game: Node) -> void:
     check(not game.squirrel.game_over and game.squirrel.swimming and game.underwater, "...and after losing a life it is back in the water")
 
 
-## A quiet 15b whose clock has just run out, with the diver at height `at_y`.
+## A quiet 12b whose clock has just run out, with the diver at height `at_y`.
 func _octopus_fight(game: Node, at_y: float) -> void:
-    _water_world(game, 15)
+    _water_world(game, 12)
     game.armored = true
     game.armor_hp = 9
     game._enter_underwater()
     game.next_narwhal = 1e9
     game.next_sea_mecha = 1e9
     game.next_chest = 1e9
+    game.next_piranha = 1e9
     game.squirrel.y = at_y
     game.run_time = Game.RUN_SECONDS - 0.01
     game.frame(1.0 / 60.0)
@@ -490,14 +495,14 @@ func _hold(game: Node, at_y: float) -> void:
     game.frame(1.0 / 60.0)
 
 
-## The octopus, boss of 15b.
+## The octopus, boss of 12b.
 func _test_octopus(game: Node) -> void:
-    print("octopus boss (15b)")
+    print("octopus boss (12b)")
     _octopus_fight(game, 300.0)
     var o: Enemy = game.boss
-    check(o != null and o.kind == "boss_octopus" and o.hp == 24 and game.underwater and game.phase == "run", "the octopus swims in at the end of 15b, 24 hp")
+    check(o != null and o.kind == "boss_octopus" and o.hp == 24 and game.underwater and game.phase == "run", "the octopus swims in at the end of 12b, 24 hp")
     game.hud.refresh(game._hud_state())
-    check(game.hud.run_label.text.begins_with("RUN 15b") and game.hud.run_label.text.ends_with("BOSS"), "...the HUD reads RUN 15b, BOSS (%s)" % game.hud.run_label.text)
+    check(game.hud.run_label.text.begins_with("RUN 12b") and game.hud.run_label.text.ends_with("BOSS"), "...the HUD reads RUN 12b, BOSS (%s)" % game.hud.run_label.text)
     check(game.acorns >= Game.BOSS_AMMO and game.announce_text == "WARNING: BOSS!" and o.get_parent() == game.layers["front"], "...with a warning, and acorns topped up")
     var art := Enemy.private_art_available(Enemy.KINDS["boss_octopus"])
     check((o.sprite != null) == art, "...drawn with its art when installed, else by the game")
@@ -581,20 +586,21 @@ func _test_octopus(game: Node) -> void:
         if game.phase == "shop":
             break
     game._begin_next_run()
-    check(game.run == 16 and not game.underwater and game.boss == null and game.squirrel.helmet, "...then the shop, and the moon")
+    check(game.run == 13 and not game.underwater and game.boss == null and game.squirrel.helmet, "...then the shop, and the moon")
     _through_fade(game)
 
 
-## A walker coming along the sea bed of 14b at a diver who is at `depth.call(walker)`. Returns the
+## A walker coming along the sea bed of 11b at a diver who is at `depth.call(walker)`. Returns the
 ## armor lost, the states it went through, its poses while shooting and its pulses.
 func _meet_mecha(game: Node, depth: Callable) -> Dictionary:
-    _water_world(game, 14)
+    _water_world(game, 11)
     game.armored = true
     game.armor_hp = 6
     game._enter_underwater()
     game.next_narwhal = 1e9
     game.next_sea_mecha = 1e9
     game.next_chest = 1e9
+    game.next_piranha = 1e9
     var m: Enemy = game._spawn_enemy("sea_mecha")
     var states: Array[String] = []
     var poses: Array[int] = []
@@ -618,7 +624,91 @@ func _meet_mecha(game: Node, depth: Callable) -> Dictionary:
     return {"lost": 6 - game.armor_hp, "states": states, "poses": poses, "pulses": pulses.values(), "grounded": grounded}
 
 
-## The walker on the sea bed of 14b and 15b.
+## A quiet 12b with the diver at height `at_y`.
+func _piranha_sea(game: Node, at_y: float) -> void:
+    _water_world(game, 12)
+    game.armored = true
+    game.armor_hp = 10
+    game._enter_underwater()
+    for key in ["next_narwhal", "next_piranha", "next_sea_mecha", "next_chest"]:
+        game.set(key, 1e9)
+    game.squirrel.y = at_y
+
+
+## The piranha of 12b: it opens its mouth to bite, and a bite costs 2 points.
+func _test_piranha(game: Node) -> void:
+    print("piranha (12b)")
+    _piranha_sea(game, 300.0)
+    var p: Enemy = game._spawn_enemy("piranha", 300.0)
+    check(p.hp == 4 and p.ai_state == "swim" and p.frame_idx == 0 and not p.jaws_active(), "a piranha has 4 hp in run 12, swims with its mouth shut and does not bite yet")
+    check(p.bite_damage() == 2, "its bite costs 2 points")
+    p.x = game.squirrel.x + game.squirrel.w + 150.0
+    p.ai_timer = 0.0  # (ready to bite: its first wait is random)
+    p.prev_x = p.x
+    var states: Array[String] = [p.ai_state]
+    var frames := {}
+    for i in 150:
+        game.squirrel.y = 300.0
+        game.squirrel.velocity_y = -Squirrel.SWIM_SINK
+        game.frame(1.0 / 60.0)
+        if states.is_empty() or states[-1] != p.ai_state:
+            states.append(p.ai_state)
+        frames[p.frame_idx] = true
+    check(states.slice(0, 3) == ["swim", "open", "swim"], "it swims, opens its mouth and snaps it shut %s" % [states])
+    check(frames.has(0) and frames.has(1), "...showing both pictures, mouth closed and open")
+    check(game.armor_hp == 8, "the bite takes 2 armor points (armor %d)" % game.armor_hp)
+    _piranha_sea(game, 300.0)
+    var closed: Enemy = game._spawn_enemy("piranha", 300.0)
+    closed.ai_timer = 99.0  # never opens
+    closed.x = game.squirrel.x + 20.0
+    closed.prev_x = closed.x + 40.0
+    for i in 30:
+        game.squirrel.y = 300.0
+        game.squirrel.velocity_y = -Squirrel.SWIM_SINK
+        game.frame(1.0 / 60.0)
+    check(game.armor_hp == 10 and closed.ai_state == "swim", "a closed mouth does no harm")
+    _piranha_sea(game, 440.0)
+    var chaser: Enemy = game._spawn_enemy("piranha", 160.0)
+    var y0 := chaser.y
+    for i in 40:
+        game.squirrel.y = 440.0
+        game.squirrel.velocity_y = -Squirrel.SWIM_SINK
+        game.frame(1.0 / 60.0)
+    check(chaser.y > y0 + 30.0, "it drifts down to the diver's depth (%.0f -> %.0f)" % [y0, chaser.y])
+    _water_world(game, 12)
+    game.health = 3
+    game._hurt(2)
+    check(game.health == 1 and not game.squirrel.game_over, "without the armor, 2 points leave 1 of 3 health")
+    game.invuln_timer = 0.0
+    game._hurt(2)
+    check(game.squirrel.game_over, "...and a second bite is the end")
+    _piranha_sea(game, 300.0)
+    var hunted: Enemy = game._spawn_enemy("piranha", 300.0)
+    game.acorns = 10
+    game.weapon = "harpoon"
+    for i in 60:
+        game.squirrel.y = 300.0
+        game.squirrel.velocity_y = 0.0
+        game.invuln_timer = 1.0
+        if i % 10 == 0 and not hunted.defeated and hunted.x > 150.0:
+            game.do_throw()
+        game.frame(1.0 / 60.0)
+    check(hunted.defeated, "harpoons defeat it (4 hp)")
+    _piranha_sea(game, 300.0)
+    game.next_piranha = 0.0
+    var seen := 0
+    for i in 600:
+        game.invuln_timer = 1.0
+        game.squirrel.y = 300.0
+        game.frame(1.0 / 60.0)
+        for e: Enemy in game.enemies:
+            if e.kind == "piranha":
+                seen += 1
+                break
+    check(seen > 0, "they turn up in 12b")
+
+
+## The walker on the sea bed of 11b and 12b.
 func _test_sea_mecha(game: Node) -> void:
     print("sea bed walker")
     var high := _meet_mecha(game, func(_m: Enemy) -> float: return 240.0)
@@ -632,15 +722,16 @@ func _test_sea_mecha(game: Node) -> void:
     check(_meet_mecha(game, dodge)["lost"] == 0, "...and misses one who swims away while it blinks")
     var bed := _meet_mecha(game, func(m: Enemy) -> float: return 460.0 if m.ai_state == "walk" and m.x < 330.0 else 240.0 if m.x > 330.0 else 460.0)
     check(bed["lost"] >= 1, "walking into a diver on the bed costs armor")
-    _water_world(game, 14)
+    _water_world(game, 11)
     game.armored = true
     game.armor_hp = 3
     game._enter_underwater()
     game.next_narwhal = 1e9
     game.next_sea_mecha = 1e9
     game.next_chest = 1e9
+    game.next_piranha = 1e9
     var m: Enemy = game._spawn_enemy("sea_mecha")
-    check(m.hp == 6 and m.sprite != null, "a walker has 6 hp in run 14, and a picture")
+    check(m.hp == 5 and m.sprite != null, "a walker has 5 hp in run 11, and a picture")
     game.weapon = "harpoon"
     game.acorns = 20
     var coins: int = game.loadout.coins
@@ -651,7 +742,7 @@ func _test_sea_mecha(game: Node) -> void:
         if i % 10 == 0 and not m.defeated and m.x < Cfg.SCREEN_W:
             game.do_throw()
         game.frame(1.0 / 60.0)
-    check(m.defeated and game.loadout.coins == coins + 12, "six harpoons from low down defeat it, for 12 coins")
+    check(m.defeated and game.loadout.coins == coins + 12, "five harpoons from low down defeat it, for 12 coins")
 
 
 ## Swim on the sea bed until the chest has gone by, or for 400 frames. Returns the most acorns popping
@@ -677,6 +768,7 @@ func _test_chests(game: Node) -> void:
     var heaped: Texture2D = chest.picture
     check(heaped != null and heaped == TreasureChest.art(TreasureChest.FULL), "...holding its picture")
     game.next_chest = 1e9
+    game.next_piranha = 1e9
     game.acorns = 3
     _swim_past(game, chest, 250.0)
     check(game.acorns == 3 and not game.chests.has(chest), "swimming over it takes nothing, and it scrolls away")
@@ -709,7 +801,7 @@ func _test_chests(game: Node) -> void:
     game.acorns = 0
     _swim_past(game, chest, bed)
     check(not game.armored and game.acorns == 12, "...also for a squirrel whose armor has broken")
-    for n: int in [13, 14, 15]:
+    for n: int in [10, 11, 12]:
         _water_world(game, n)
         game.armored = true
         game.armor_hp = 3
@@ -730,7 +822,7 @@ func _test_chests(game: Node) -> void:
         game.invuln_timer = 1.0
         _hold(game, 250.0)
     check(game.boss != null and game.chests.is_empty(), "no chests turn up in the octopus fight")
-    _water_world(game, 13)
+    _water_world(game, 10)
     game.next_chest = 0.0
     for i in 60:
         _water_frame(game)
@@ -758,7 +850,7 @@ func _water_frame(game: Node) -> void:
 ## Cross terrain `piece` jumping at the given frames. Returns {"dry": never fell in and got past it,
 ## "high": stood on a tier 2 plank}.
 func _cross(game: Node, piece: String, jumps: Array) -> Dictionary:
-    _water_world(game, 13)
+    _water_world(game, 10)
     var start := 330.0
     game.spawn_terrain_piece(piece, start)
     var frames := int((start + Game.terrain_length(piece)) / game.scroll_speed) + 40
@@ -793,9 +885,9 @@ func _find_way(game: Node, piece: String, by_level_2: bool) -> Dictionary:
     return {"dry": any_dry, "high": false, "jumps": []}
 
 
-## Run 15 with its boss just arrived, nothing else on screen.
+## Run 12 with its boss just arrived, nothing else on screen.
 func _alien_world(game: Node) -> Enemy:
-    _water_world(game, 15)
+    _water_world(game, 12)
     game.run_time = Game.RUN_SECONDS
     _water_frame(game)
     return game.boss
@@ -811,11 +903,11 @@ func _until(game: Node, boss: Enemy, state: String) -> bool:
     return false
 
 
-## The alien in its flying machine, boss of run 15.
+## The alien in its flying machine, boss of run 12.
 func _test_alien(game: Node) -> void:
-    print("alien boss (run 15)")
+    print("alien boss (run 12)")
     var boss := _alien_world(game)
-    check(boss != null and boss.kind == "boss_alien" and boss.flies() and boss.hp == 24, "the alien flies in at the end of run 15, 24 hp")
+    check(boss != null and boss.kind == "boss_alien" and boss.flies() and boss.hp == 24, "the alien flies in at the end of run 12, 24 hp")
     check(_until(game, boss, "low"), "it comes in low")
     var low_bottom := boss.rect().end.y
     check(low_bottom < Cfg.SOIL_Y and low_bottom > Cfg.SOIL_Y - 20.0 and boss.rect().end.x <= Cfg.SCREEN_W, "...hovering just above the ground (%.0f px)" % (Cfg.SOIL_Y - low_bottom))
@@ -919,7 +1011,7 @@ func _test_alien(game: Node) -> void:
     for i in 200:
         game.invuln_timer = 1.0
         _water_frame(game)
-    check(game.phase == "run_complete" and game.complete_boss, "beating the alien completes run 15")
+    check(game.phase == "run_complete" and game.complete_boss, "beating the alien completes run 12")
     game.new_game()
 
 
@@ -1178,9 +1270,9 @@ func _test_bee_protectors(game: Node) -> void:
     Lang.current = "en"
 
 
-## Run 15 with one spaceman at `x`, about to act: `jump` says whether its first move is a jump.
+## Run 12 with one spaceman at `x`, about to act: `jump` says whether its first move is a jump.
 func _spaceman_world(game: Node, x: float, jump: bool) -> Enemy:
-    _water_world(game, 15)
+    _water_world(game, 12)
     var man: Enemy = game._spawn_enemy("spaceman")
     man.x = x
     man.prev_x = x
@@ -1278,7 +1370,7 @@ func _test_spaceman_platforms(game: Node) -> void:
     check(bolt != null and walker.perch == low and walker.ai_state == "run" and bolt.vy > 1.0, "from a platform it shoots down at the squirrel")
 
     # the lake with its platforms: over the water by way of them
-    _water_world(game, 15)
+    _water_world(game, 12)
     game.spawn_terrain_piece("lake", 450.0)
     game._clear(game.enemies)
     var crosser: Enemy = game._spawn_enemy("spaceman")
@@ -1302,13 +1394,13 @@ func _test_spaceman_platforms(game: Node) -> void:
     game.new_game()
 
 
-## The spaceman of run 15, in the mole's place.
+## The spaceman of run 12, in the mole's place.
 func _test_spaceman(game: Node) -> void:
-    print("the spaceman (run 15)")
-    var cast: Array = Game.kinds_for_run(15)
-    check(cast.has("spaceman") and not cast.has("mole"), "run 15: the spaceman instead of the mole %s" % [cast])
-    check(Game.kinds_for_run(3).has("mole") and Game.kinds_for_run(27).has("mole") and not Game.kinds_for_run(3).has("spaceman") \
-        and not Game.kinds_for_run(13).has("spaceman") and not Game.kinds_for_run(14).has("spaceman"), "elsewhere the mole stays, and no spaceman")
+    print("the spaceman (run 12)")
+    var cast: Array = Game.kinds_for_run(12)
+    check(cast.has("spaceman") and not cast.has("mole"), "run 12: the spaceman instead of the mole %s" % [cast])
+    check(Game.kinds_for_run(3).has("mole") and Game.kinds_for_run(21).has("mole") and not Game.kinds_for_run(3).has("spaceman") \
+        and not Game.kinds_for_run(10).has("spaceman") and not Game.kinds_for_run(11).has("spaceman"), "elsewhere the mole stays, and no spaceman")
 
     # walking, with its art and drawn without it
     for drawn: bool in [false, true]:
@@ -1330,7 +1422,7 @@ func _test_spaceman(game: Node) -> void:
 
     # attacking: stops and blinks, runs, a bolt per stride
     var man := _spaceman_world(game, 600.0, false)
-    check(man.hp == 5 and man.frame_idx == 0 and absf(man.y + man.h - Cfg.SOIL_Y) < 0.5, "it walks on the ground, as tough as the mole was (%d hp)" % man.hp)
+    check(man.hp == 4 and man.frame_idx == 0 and absf(man.y + man.h - Cfg.SOIL_Y) < 0.5, "it walks on the ground, as tough as the mole was (%d hp)" % man.hp)
     var states: Array[String] = []
     var run_frames := {}
     var shot_frames: Array[int] = []
@@ -1420,7 +1512,7 @@ func _test_spaceman(game: Node) -> void:
 
     # over the water: a puddle, and the wide lake
     for piece: Array in [["puddle", 500.0], ["lake", 450.0]]:
-        _water_world(game, 15)
+        _water_world(game, 12)
         game.spawn_terrain_piece(piece[0], piece[1])
         game._clear(game.enemies)  # (the lake's plant)
         game._clear(game.planks)   # (the water alone; the platforms come further down)
@@ -1452,7 +1544,7 @@ func _test_spaceman(game: Node) -> void:
     known = {}
     for attempt in 4:
         game.new_game()
-        game.run = 15
+        game.run = 12
         game.start_run()
         var before := {}
         for i in 3300:
@@ -1502,16 +1594,16 @@ func _croco_world(game: Node, run_number: int, x: float, water_x: float) -> Enem
     return croc
 
 
-## The crocodiles of runs 13-15, in the skunk's place: they swim.
+## The crocodiles of runs 10-12, in the skunk's place: they swim.
 func _test_swimmer(game: Node) -> void:
-    print("swimming crocodiles (runs 13-15)")
-    for wr in [13, 14, 15]:
+    print("swimming crocodiles (runs 10-12)")
+    for wr in [10, 11, 12]:
         var cast: Array = Game.kinds_for_run(wr)
         check(cast.has("croco") and not cast.has("skunk"), "run %d: crocodiles instead of skunks %s" % [wr, cast])
     check(Game.kinds_for_run(1).has("skunk") and Game.kinds_for_run(25).has("skunk") and not Game.kinds_for_run(25).has("croco"), "elsewhere the skunk stays")
 
     # into the puddle, across, and out again
-    var croc := _croco_world(game, 13, 720.0, 600.0)  # (done before the water reaches the squirrel)
+    var croc := _croco_world(game, 10, 720.0, 600.0)  # (done before the water reaches the squirrel)
     var hole: WaterHole = game.water[0]
     var swam := 0
     var deepest := 0.0
@@ -1537,10 +1629,10 @@ func _test_swimmer(game: Node) -> void:
     check(out and absf(croc.y - croc.base_y) < 0.5 and not croc.sprite.region_enabled and croc.hitbox == croc.cfg["hit"] and croc.rect().get_center().x < hole.x + hole.w / 2.0, "it climbs out on the other bank, whole again")
 
     # an acorn thrown from the ground still hits it in the water
-    croc = _croco_world(game, 13, 320.0, 300.0)
+    croc = _croco_world(game, 10, 320.0, 300.0)
     _water_frame(game)
     var hp := croc.hp
-    check(croc.ai_state == "swim" and hp == 6, "one that starts in the water swims at once (%d hp)" % hp)
+    check(croc.ai_state == "swim" and hp == 5, "one that starts in the water swims at once (%d hp)" % hp)
     game.acorns = 5
     game.weapon = "acorn"
     game.do_throw()
@@ -1548,14 +1640,14 @@ func _test_swimmer(game: Node) -> void:
         game.invuln_timer = 1.0
         _water_frame(game)
     check(croc.hp == hp - 1, "an acorn thrown from the ground hits it as it swims")
-    croc = _croco_world(game, 13, 400.0, 380.0)
+    croc = _croco_world(game, 10, 400.0, 380.0)
     _water_frame(game)
     game._damage_enemy(croc, croc.hp)
     _water_frame(game)
     check(croc.defeated and croc.swim_depth == 0.0 and not croc.sprite.region_enabled, "beaten in the water, it comes out of it as it drops")
 
     # it can turn up in the water itself, which no other walker does
-    _water_world(game, 13)
+    _water_world(game, 10)
     game.spawn_terrain_piece("puddle", Cfg.SPAWN_X - 20.0)
     game.next_croco = 0.0
     game.next_beaver = 0.0
@@ -1565,7 +1657,7 @@ func _test_swimmer(game: Node) -> void:
     check(kinds == ["croco"], "a crocodile appears even with water at the edge of the screen, the others wait %s" % [kinds])
 
     # ashore it still leaps
-    croc = _croco_world(game, 13, 700.0, -1.0)
+    croc = _croco_world(game, 10, 700.0, -1.0)
     var hopped := false
     for i in 100:
         game.invuln_timer = 1.0
@@ -1579,7 +1671,7 @@ func _test_swimmer(game: Node) -> void:
     var walking_on_water := 0
     for attempt in 4:
         game.new_game()
-        game.run = 13 + attempt % 3
+        game.run = 10 + attempt % 3
         game.start_run()
         for i in 3300:
             game.run_time = 0.0
@@ -1600,13 +1692,13 @@ func _test_swimmer(game: Node) -> void:
     game.new_game()
 
 
-## Runs 13-15: water holes, platforms and the crocodile.
+## Runs 10-12: water holes, platforms and the crocodile.
 func _test_water(game: Node) -> void:
     var dt := 1.0 / 60.0
-    print("water runs (13-15)")
-    check(not Game.is_water_run(1) and not Game.is_water_run(12) and Game.is_water_run(13) and Game.is_water_run(14) and Game.is_water_run(15) and not Game.is_water_run(16) and not Game.is_water_run(25), "only runs 13, 14 and 15 have water")
-    check(Game.is_boss_run(15) and Enemy.create_boss(15 / 3 - 1, 0.0, 0.0).kind == "boss_alien", "run 15 ends with the alien boss")
-    for wr in [12, 13, 14, 15, 16]:
+    print("water runs (10-12)")
+    check(not Game.is_water_run(1) and not Game.is_water_run(9) and Game.is_water_run(10) and Game.is_water_run(11) and Game.is_water_run(12) and not Game.is_water_run(13) and not Game.is_water_run(25), "only runs 10, 11 and 12 have water")
+    check(Game.is_boss_run(12) and Enemy.create_boss(12 / 3 - 1, 0.0, 0.0).kind == "boss_alien", "run 12 ends with the alien boss")
+    for wr in [9, 10, 11, 12, 13]:
         game.new_game()
         game.run = wr
         game.start_run()
@@ -1652,7 +1744,7 @@ func _test_water(game: Node) -> void:
             check(rows.size() == 2 and rows.has(150.0) and rows.has(250.0), "run %d keeps both cloud rows" % wr)
 
     print("the single cloud row")
-    _water_world(game, 14)
+    _water_world(game, 11)
     var step := Plank.new()
     step.setup("long", 2, 40.0)
     game.layers["planks"].add_child(step)
@@ -1667,7 +1759,7 @@ func _test_water(game: Node) -> void:
         on_cloud = on_cloud or (game.squirrel.velocity_y == 0.0 and absf(game.squirrel.y + game.squirrel.h - Cfg.WATER_CLOUD_ROW) < 5.0)
     check(on_cloud, "a jump from a level 2 platform reaches it")
     check(Plank.TOPS[1] - 133.2 > Cfg.WATER_CLOUD_ROW and Cfg.WATER_CLOUD_ROW < 250.0, "...a jump from level 1 does not, and it sits higher than the usual lower row")
-    _water_world(game, 14)
+    _water_world(game, 11)
     game.next_life = 0.0
     game.life_spawned = false
     for i in 300:
@@ -1678,7 +1770,7 @@ func _test_water(game: Node) -> void:
         if not game.life_pickups.is_empty():
             break
     check(not game.life_pickups.is_empty() and absf(game.life_pickups[0].y + 40.0 - Cfg.WATER_CLOUD_ROW) < 12.0, "the 1UP heart rides on it")
-    _water_world(game, 14)
+    _water_world(game, 11)
     for i in 900:
         game.squirrel.reset()
         game.squirrel.y = 20.0
@@ -1692,7 +1784,7 @@ func _test_water(game: Node) -> void:
     var ground_peak := 500.0 - 133.2
     check(ground_peak < Plank.TOPS[1] and ground_peak > Plank.TOPS[2] and Plank.TOPS[1] - 133.2 < Plank.TOPS[2], "a jump reaches level 1 from the ground, level 2 only from level 1")
     for level in [1, 2]:
-        _water_world(game, 13)
+        _water_world(game, 10)
         var pl := Plank.new()
         pl.setup("long", level, 200.0)
         game.layers["planks"].add_child(pl)
@@ -1703,7 +1795,7 @@ func _test_water(game: Node) -> void:
             _water_frame(game)
             stood = stood or absf(game.squirrel.y + game.squirrel.h - Plank.TOPS[level]) < 1.0
         check(stood == (level == 1), "jumping from the ground %s a level %d platform" % ["lands on" if level == 1 else "does not reach", level])
-    _water_world(game, 13)
+    _water_world(game, 10)
     var low := Plank.new()
     low.setup("long", 1, 20.0)
     var top := Plank.new()
@@ -1731,7 +1823,7 @@ func _test_water(game: Node) -> void:
             check(found["high"], "%s: its level 2 platform can be reached by way of level 1, and left again (jumps at %s)" % [piece, found["jumps"]])
 
     print("falling into the water")
-    _water_world(game, 13)
+    _water_world(game, 10)
     game.loadout.health_level = 2
     game.health = game.loadout.max_health()
     var lives_before: int = game.loadout.lives
@@ -1757,12 +1849,12 @@ func _test_water(game: Node) -> void:
     for i in 30:
         _water_frame(game)
     check(game.loadout.lives == lives_before - 1 and not game.squirrel.game_over, "only one life was lost")
-    _water_world(game, 14)
+    _water_world(game, 11)
     game.spawn_terrain_piece("puddle", 62.0)
     game.invuln_timer = 2.0
     _water_frame(game)
     check(game.croc != null and game.squirrel.game_over, "a blinking (invulnerable) squirrel drowns just the same")
-    _water_world(game, 13)
+    _water_world(game, 10)
     game.loadout.lives = 1
     game.spawn_terrain_piece("puddle", 62.0)
     for i in 260:
@@ -1770,7 +1862,7 @@ func _test_water(game: Node) -> void:
     check(game.loadout.lives == 0 and game.squirrel.game_over and game._hud_state()["show_menu"], "on the last life it is game over")
     game.new_game()
     check(game.croc == null and game.water.is_empty() and game.squirrel.visible, "a new game clears the water and the crocodile")
-    _water_world(game, 13)
+    _water_world(game, 10)
     var raft := Plank.new()
     raft.setup("long", 1, 20.0)
     game.layers["planks"].add_child(raft)
@@ -1780,7 +1872,7 @@ func _test_water(game: Node) -> void:
     for i in 15:
         _water_frame(game)
     check(game.croc == null and not game.squirrel.game_over, "on a platform above the water it is safe")
-    _water_world(game, 15)
+    _water_world(game, 12)
     game.run_time = Game.RUN_SECONDS - 0.01
     _water_frame(game)
     _water_frame(game)
@@ -1793,7 +1885,7 @@ func _test_water(game: Node) -> void:
     game._hurt()
     _water_frame(game)
     check(not game.armored and game.croc == null, "...even if the armor breaks half way")
-    _water_world(game, 13)
+    _water_world(game, 10)
     game.loadout.fists = 1
     game.spawn_terrain_piece("puddle", 75.0)
     game.use_fist()
@@ -1802,7 +1894,7 @@ func _test_water(game: Node) -> void:
     check(game.fist_active and game.croc == null, "the Matrix Fist is not interrupted by the water")
 
     print("carnivorous plants")
-    _water_world(game, 13)
+    _water_world(game, 10)
     var floor_plant: Enemy = game._spawn_enemy("plant")
     floor_plant.x = 420.0
     floor_plant.prev_x = 420.0
@@ -1820,7 +1912,7 @@ func _test_water(game: Node) -> void:
     check(frames_seen.has(0) and frames_seen.size() >= 3, "...with its head lunging and its jaws opening")
     var clear_jumps: Array[int] = []
     for a in range(0, 70):
-        _water_world(game, 13)
+        _water_world(game, 10)
         var hopped: Enemy = game._spawn_enemy("plant")
         hopped.x = 330.0
         hopped.prev_x = 330.0
@@ -1831,7 +1923,7 @@ func _test_water(game: Node) -> void:
         if not game.squirrel.game_over:
             clear_jumps.append(a)
     check(clear_jumps.size() >= 8, "it can be jumped over, with time to spare (%d frames of timing)" % clear_jumps.size())
-    _water_world(game, 13)
+    _water_world(game, 10)
     game.loadout.health_level = 2
     game.health = 3
     var biter: Enemy = game._spawn_enemy("plant")
@@ -1840,14 +1932,14 @@ func _test_water(game: Node) -> void:
     for i in 70:
         _water_frame(game)
     check(game.health == 2 and not game.squirrel.game_over, "one bite costs one health point (health %d)" % game.health)
-    _water_world(game, 13)
+    _water_world(game, 10)
     var resting: Enemy = game._spawn_enemy("plant")
     resting.x = 30.0
     resting.ai_state = "rest"
     resting._show_frame(1)
     _water_frame(game)
     check(not resting.jaws_active() and not game.squirrel.game_over, "a plant resting after its bite is harmless")
-    _water_world(game, 13)
+    _water_world(game, 10)
     game.acorns = 20
     var target: Enemy = game._spawn_enemy("plant")
     target.x = 300.0
@@ -1859,15 +1951,15 @@ func _test_water(game: Node) -> void:
             game.invuln_timer = 1.0
             _water_frame(game)
         target.x = 300.0
-    check(target.defeated and shots_taken == target.max_hp, "acorns kill it (%d of them in run 13)" % shots_taken)
-    _water_world(game, 13)
+    check(target.defeated and shots_taken == target.max_hp, "acorns kill it (%d of them in run 10)" % shots_taken)
+    _water_world(game, 10)
     game.spawn_terrain_piece("garden", 300.0)
     var potted: Enemy = game.enemies[0]
     for i in 20:
         _water_frame(game)
     check(potted.kind == "plant" and potted.air and absf(potted.y + potted.h - Plank.TOPS[1]) < 0.1 and potted.x > game.planks[0].x and potted.x + potted.w <= game.planks[0].x + game.planks[0].w, "a plant grows on a platform and travels with it")
     check(not game._platforms().has(potted), "nobody can stand on a plant")
-    for wr in [12, 13, 16]:
+    for wr in [9, 10, 13]:
         game.new_game()
         game.run = wr
         game.start_run()
@@ -1891,7 +1983,7 @@ func _test_water(game: Node) -> void:
             check(on_floor.is_empty() and on_planks.is_empty(), "run %d has no plants" % wr)
 
     print("opponents and the boss on the water runs")
-    _water_world(game, 14)
+    _water_world(game, 11)
     game.spawn_terrain_piece("puddle", 400.0)
     var swimmer: Enemy = game._spawn_enemy("beaver")
     swimmer.x = 520.0
@@ -1902,12 +1994,12 @@ func _test_water(game: Node) -> void:
         if swimmer.active:
             highest = maxf(highest, swimmer.base_y - swimmer.y)
     check(highest > Game.WATER_LEAP * 0.8, "a ground opponent jumps over the water (%.0f px)" % highest)
-    _water_world(game, 15)
+    _water_world(game, 12)
     game.next_terrain = 0.0
     game.run_time = Game.RUN_SECONDS
     game.spawn_terrain_piece("puddle", 900.0)
     _water_frame(game)
-    check(game.boss != null and game.boss.kind == "boss_alien", "run 15 ends with the boss")
+    check(game.boss != null and game.boss.kind == "boss_alien", "run 12 ends with the boss")
     game.next_terrain = 0.0
     for i in 20:
         game.invuln_timer = 1.0
@@ -2052,7 +2144,7 @@ func _initialize() -> void:
     print("riding a bird")
     game.new_game()
     _quiet(game)
-    game.run = 9  # a late run: birds still never drop anything
+    game.run = 18  # a late run: birds still never drop anything
     var ride_bird := Enemy.create("bird", 40.0, 300.0)
     ride_bird.scale_for_run(game.run)
     game.layers["air"].add_child(ride_bird)
@@ -2656,7 +2748,7 @@ func _initialize() -> void:
     for k: String in ["bee", "owl", "raccoon"]:
         if not Enemy.is_available(k):
             game.new_game()
-            game.run = 9  # (the run with the owl, the bee swarm and the raccoon)
+            game.run = 18  # (the run with the owl, the bee swarm and the raccoon)
             game.start_run()
             _quiet(game)
             game.set("next_" + k, 0.0)
@@ -2665,16 +2757,16 @@ func _initialize() -> void:
             check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == k).is_empty(), "%s: no art installed -> never spawned (and no crash)" % k)
     var roster := []
     if art_kinds.has("owl"):
-        roster.append(["owl", 5, 1])
+        roster.append(["owl", 5, 1, 4])
     if art_kinds.has("bee"):
-        roster.append(["bee", 8, 3])
+        roster.append(["bee", 17, 3, 16])
     if art_kinds.has("raccoon"):
-        roster.append(["raccoon", 7, 1])
+        roster.append(["raccoon", 16, 1, 15])
     for entry in roster:
         var nm: String = entry[0]
         var from_run: int = entry[1]
         var counts: Array[int] = []
-        for r: int in [from_run - 1, from_run]:
+        for r: int in [entry[3], from_run]:
             game.new_game()
             game.run = r
             game.start_run()
@@ -2683,7 +2775,7 @@ func _initialize() -> void:
             game._spawn_ground_enemies()
             game._spawn_flyers()
             counts.append(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == nm).size())
-        check(counts[0] == 0 and counts[1] == entry[2], "%s: absent in run %d, appears in run %d (x%d)" % [nm, from_run - 1, from_run, counts[1]])
+        check(counts[0] == 0 and counts[1] == entry[2], "%s: absent in run %d, appears in run %d (x%d)" % [nm, entry[3], from_run, counts[1]])
     var shaped: Array = []
     shaped.append_array(art_kinds)
     for nm: String in shaped:
@@ -3135,8 +3227,8 @@ func _initialize() -> void:
     var opk_all_avail := func(_k: String) -> bool: return true
     var opk_by_run := {  # the table of the design (the bird is everywhere, the pterodactyl from run 2)
         1: ["skunk"], 2: ["skunk", "beaver"], 3: ["skunk", "beaver", "mole"], 4: ["skunk", "mole", "croco"],
-        5: ["skunk", "mole", "owl"], 6: ["skunk", "mole", "croco", "owl"], 7: ["skunk", "owl", "raccoon"],
-        8: ["skunk", "owl", "bee"], 9: ["skunk", "owl", "bee", "raccoon"],
+        5: ["skunk", "mole", "owl"], 6: ["skunk", "mole", "croco", "owl"], 16: ["skunk", "owl", "raccoon"],
+        17: ["skunk", "owl", "bee"], 18: ["skunk", "owl", "bee", "raccoon"],
     }
     for r: int in opk_by_run:
         var opk_want: Array = opk_by_run[r].duplicate()
@@ -3147,24 +3239,23 @@ func _initialize() -> void:
         opk_want.sort()
         opk_got.sort()
         check(opk_got == opk_want, "run %d: %s" % [r, opk_want])
-        var opk_again: Array = Game.kinds_for_run(r + 12, opk_all_avail)
-        opk_again.erase("phoenix")  # (the night runs 10-12 add the phoenix, tested below)
-        opk_again.erase("snake")  # (and runs 11-12 the snake)
+        var opk_again: Array = Game.kinds_for_run(r + 18, opk_all_avail)
         opk_again.sort()
-        var opk_twin: Array = opk_want.duplicate()
-        if Game.is_moon_run(r + 12):  # on the moon nothing flies
-            opk_twin = opk_twin.filter(func(k: String) -> bool: return not Enemy.KINDS[k]["air"])
-            opk_twin = opk_twin.map(func(k): return Game.MOON_KIND_SWAP.get(k, k))
-            if not opk_twin.has("space_tank"):  # (the tank is in every moon run)
-                opk_twin.append("space_tank")
-            opk_twin.sort()
-        if Game.is_water_run(r + 12):  # by the water: the crocodile for the skunk, the spaceman for the mole
-            opk_twin = opk_twin.map(func(k): return Game.WATER_KIND_SWAP.get(k, k))
-            opk_twin.sort()
-        check(opk_again == opk_twin, "run %d starts a new cycle, like run %d %s" % [r + 12, r, opk_twin])
+        check(opk_again == opk_want, "run %d starts a new cycle, like run %d %s" % [r + 18, r, opk_want])
+    for r in range(1, 7):  # the water and the moon runs come once only: their slots are plain runs the second time
+        var opk_slot: Array = Game.kinds_for_run(r + 27, opk_all_avail)
+        var opk_first: Array = Game.kinds_for_run(r, opk_all_avail)
+        opk_slot.sort()
+        opk_first.sort()
+        check(opk_slot == opk_first and not Game.is_water_run(r + 27) and not Game.is_moon_run(r + 27), "run %d (a water or moon slot of the cycle) is a plain run like run %d" % [r + 27, r])
+    var opk_water := {10: ["bird", "croco"], 11: ["beaver", "bird", "croco", "ptero"], 12: ["beaver", "bird", "croco", "ptero", "spaceman"]}
+    for r: int in opk_water:
+        var opk_cast: Array = Game.kinds_for_run(r, opk_all_avail)
+        opk_cast.sort()
+        check(opk_cast == opk_water[r], "water run %d: %s" % [r, opk_water[r]])
     check(Game.kinds_for_run(1, opk_all_avail).has("bird") and not Game.kinds_for_run(1, opk_all_avail).has("ptero") and Game.kinds_for_run(2, opk_all_avail).has("ptero"), "bird in every run, pterodactyl from run 2")
-    var opk_fb7: Array = Game.kinds_for_run(7, opk_none_avail)
-    var opk_fb9: Array = Game.kinds_for_run(9, opk_none_avail)
+    var opk_fb7: Array = Game.kinds_for_run(16, opk_none_avail)
+    var opk_fb9: Array = Game.kinds_for_run(18, opk_none_avail)
     opk_fb7.sort()
     opk_fb9.sort()
     check(opk_fb7 == ["bird", "croco", "ptero", "skunk"] and opk_fb9 == ["beaver", "bird", "croco", "ptero", "skunk"], "without the local art the missing ones are replaced (owl by pterodactyl, bee by beaver, raccoon by croco), never twice: %s %s" % [opk_fb7, opk_fb9])
@@ -3172,36 +3263,53 @@ func _initialize() -> void:
     opk_plain.sort()
     check(opk_plain == ["bird", "croco", "mole", "ptero", "skunk"], "the default asks Enemy.is_available (the public ones are always there)")
     print("night casts")
-    var night_want := {10: ["bird", "phoenix", "ptero", "skunk", "snake"], 11: ["beaver", "bird", "phoenix", "ptero", "snake"], 12: ["beaver", "bird", "phoenix", "ptero", "snake"]}
+    var night_want := {7: ["bird", "phoenix", "ptero", "skunk", "snake"], 8: ["beaver", "bird", "phoenix", "ptero", "snake"], 9: ["beaver", "bird", "phoenix", "ptero", "snake"]}
     for nr: int in night_want:
         var night_got: Array = Game.kinds_for_run(nr, opk_all_avail)
         night_got.sort()
         var night_exp: Array = night_want[nr].duplicate()
-        if nr == 10:
-            night_exp.erase("snake")  # the snake comes in run 11
+        if nr == 7:
+            night_exp.erase("snake")  # the snake comes in run 8
         night_exp.sort()
         check(night_got == night_exp, "night run %d: %s" % [nr, night_exp])
-    check(not Game.kinds_for_run(11, opk_all_avail).has("skunk") and not Game.kinds_for_run(12, opk_all_avail).has("skunk") and Game.kinds_for_run(10, opk_all_avail).has("skunk"), "no skunk in runs 11 and 12")
-    check(not Game.kinds_for_run(12, opk_all_avail).has("mole") and Game.kinds_for_run(3, opk_all_avail).has("mole"), "no mole in run 12 (it stays in run 3)")
-    for nr2: int in [10, 11, 12]:
-        var night_again: Array = Game.kinds_for_run(nr2 + 12, opk_all_avail)
+    check(not Game.kinds_for_run(8, opk_all_avail).has("skunk") and not Game.kinds_for_run(9, opk_all_avail).has("skunk") and Game.kinds_for_run(7, opk_all_avail).has("skunk"), "no skunk in runs 8 and 9")
+    check(not Game.kinds_for_run(9, opk_all_avail).has("mole") and Game.kinds_for_run(3, opk_all_avail).has("mole"), "no mole in run 9 (it stays in run 3)")
+    for nr2: int in [7, 8, 9]:
+        var night_again: Array = Game.kinds_for_run(nr2 + 18, opk_all_avail)
         var night_first: Array = Game.kinds_for_run(nr2, opk_all_avail)
         night_again.sort()
         night_first.sort()
-        check(night_again == night_first and Game.is_night(nr2 + 12) and Game.is_night(nr2 + 24), "run %d is a night run again, with the cast of run %d" % [nr2 + 12, nr2])
-    check(Game.cycle_run(1) == 1 and Game.cycle_run(12) == 12 and Game.cycle_run(13) == 1 and Game.cycle_run(24) == 12 and Game.cycle_run(25) == 1, "the content cycles every 12 runs")
-    check(not Game.is_night(13) and not Game.is_night(21) and Game.is_night(22) and Game.is_night(24) and not Game.is_night(25), "runs 22-24 are night runs, 13-21 and 25 daylight")
-    check(Game.kinds_for_run(13, opk_all_avail).size() == 2 and Game.kinds_for_run(13, opk_all_avail).has("croco") and not Game.kinds_for_run(13, opk_all_avail).has("ptero"), "run 13 is like run 1: the bird, and the crocodile for its skunk")
+        check(night_again == night_first and Game.is_night(nr2 + 18) and Game.is_night(nr2 + 36), "run %d is a night run again, with the cast of run %d" % [nr2 + 18, nr2])
+    check(Game.cycle_run(1) == 1 and Game.cycle_run(18) == 18 and Game.cycle_run(19) == 1 and Game.cycle_run(36) == 18 and Game.cycle_run(37) == 1, "the content cycles every 18 runs")
+    check(not Game.is_night(6) and Game.is_night(7) and Game.is_night(9) and not Game.is_night(10) and not Game.is_night(24) and Game.is_night(25) and Game.is_night(27) and not Game.is_night(28), "runs 7-9 and 25-27 are night runs, the others daylight")
+    check(Game.kinds_for_run(10, opk_all_avail).size() == 2 and Game.kinds_for_run(10, opk_all_avail).has("croco") and not Game.kinds_for_run(10, opk_all_avail).has("ptero"), "run 10 is like run 1: the bird, and the crocodile for its skunk")
+
+    print("run order")
+    var order_want := {1: "day", 6: "day", 7: "night", 9: "night", 10: "water", 12: "water", 13: "moon", 15: "moon", 16: "day", 18: "day",
+        19: "day", 24: "day", 25: "night", 27: "night", 28: "day", 33: "day", 34: "day", 36: "day", 43: "night"}
+    for r: int in order_want:
+        var setting := "day"
+        if Game.is_water_run(r):
+            setting = "water"
+        elif Game.is_moon_run(r):
+            setting = "moon"
+        elif Game.is_night(r):
+            setting = "night"
+        check(setting == order_want[r], "run %d is a %s run" % [r, order_want[r]])
+    var order_bosses := {3: "boss_beaver", 6: "boss_boar", 9: "boss_cyclop", 12: "boss_alien", 15: "boss_golem", 18: "boss_virus",
+        21: "boss_beaver", 24: "boss_boar", 27: "boss_cyclop", 30: "boss_beaver", 33: "boss_boar", 36: "boss_virus"}
+    for r: int in order_bosses:
+        check(Game.is_boss_run(r) and Enemy.create_boss(r / 3 - 1, 0.0, 0.0).kind == order_bosses[r], "run %d ends with %s" % [r, order_bosses[r]])
 
     print("phoenix")
     var phx_art := Enemy.is_available("phoenix")
-    var with_phx: Array = Game.kinds_for_run(11, opk_all_avail)
-    var without_phx: Array = Game.kinds_for_run(11, opk_none_avail)
-    check(with_phx.has("phoenix") and not without_phx.has("phoenix") and not Game.kinds_for_run(9, opk_all_avail).has("phoenix") and not Game.kinds_for_run(13, opk_all_avail).has("phoenix") and Game.kinds_for_run(23, opk_all_avail).has("phoenix"), "the phoenix is in the night runs (10-12, 22-24) only, and only with its art")
+    var with_phx: Array = Game.kinds_for_run(8, opk_all_avail)
+    var without_phx: Array = Game.kinds_for_run(8, opk_none_avail)
+    check(with_phx.has("phoenix") and not without_phx.has("phoenix") and not Game.kinds_for_run(6, opk_all_avail).has("phoenix") and not Game.kinds_for_run(10, opk_all_avail).has("phoenix") and Game.kinds_for_run(26, opk_all_avail).has("phoenix"), "the phoenix is in the night runs (7-9, 25-27) only, and only with its art")
     if phx_art:
         check(Enemy.create("phoenix", 0.0, 0.0).cfg["frames"].size() == 17 and Enemy.KINDS["phoenix"]["hp"] == 4, "the phoenix has its 17 frames (ashes, birth, flight)")
         var ph := Enemy.create("phoenix", Cfg.SPAWN_X, Cfg.SOIL_Y - 178.0)
-        ph.scale_for_run(11)
+        ph.scale_for_run(8)
         ph.anchor()
         var ph_target := Rect2(50.0, 460.0, 40.0, 40.0)
         check(not ph.hittable() and ph.ai_state == "ashes", "it starts as burning ashes: harmless, acorns pass through")
@@ -3235,7 +3343,7 @@ func _initialize() -> void:
         check(ph_shot == "fireball", "it throws fireballs while it hovers")
         check(ph_leave_at > ph_fly_at + 400 and not ph.active, "after a while it flies off to the left and is gone")
         var ph2 := Enemy.create("phoenix", 600.0, 100.0)
-        ph2.scale_for_run(11)
+        ph2.scale_for_run(8)
         ph2.ai_state = "fly"
         ph2.air = true
         check(ph2.hittable(), "a flying phoenix can be hit")
@@ -3285,12 +3393,12 @@ func _initialize() -> void:
         check(fb4.vx / 5.5 > want_dir.x - 0.01 and fb4.vx / 5.5 < want_dir.x + 0.01 and fb4.vy / 5.5 > want_dir.y - 0.01 and fb4.vy / 5.5 < want_dir.y + 0.01 and absf(want_dir.y - now_dir.y) > 0.1, "...and it flies at the old position, not at where the squirrel is now")
         # spawning: night runs only, one at a time, never during the boss
         game.new_game()
-        game.run = 9
+        game.run = 6
         game.start_run()
         game.scroll_offset = 9000.0
         game._spawn_phoenix()
         check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "phoenix").is_empty(), "no ashes in a daylight run")
-        game.run = 11
+        game.run = 8
         game.start_run()
         game.scroll_offset = 9000.0
         game._spawn_phoenix()
@@ -3305,7 +3413,7 @@ func _initialize() -> void:
         check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "phoenix").is_empty(), "...and none during the boss fight")
     else:
         game.new_game()
-        game.run = 11
+        game.run = 8
         game.start_run()
         game.scroll_offset = 9000.0
         game._spawn_phoenix()
@@ -3332,8 +3440,8 @@ func _initialize() -> void:
     var snake_art := Enemy.is_available("snake")
     var s_all := func(_k: String) -> bool: return true
     var s_none := func(_k: String) -> bool: return false
-    check(Game.kinds_for_run(11, s_all).has("snake") and Game.kinds_for_run(12, s_all).has("snake") and not Game.kinds_for_run(10, s_all).has("snake") and not Game.kinds_for_run(13, s_all).has("snake") and not Game.kinds_for_run(9, s_all).has("snake"), "the snake is in runs 11 and 12 only")
-    check(not Game.kinds_for_run(11, s_none).has("snake"), "...and only with its art")
+    check(Game.kinds_for_run(8, s_all).has("snake") and Game.kinds_for_run(9, s_all).has("snake") and not Game.kinds_for_run(7, s_all).has("snake") and not Game.kinds_for_run(10, s_all).has("snake") and not Game.kinds_for_run(6, s_all).has("snake"), "the snake is in runs 8 and 9 only")
+    check(not Game.kinds_for_run(8, s_none).has("snake"), "...and only with its art")
     if snake_art:
         var sn := Enemy.create("snake", 600.0, Cfg.SOIL_Y - 53.0)
         check(sn.cfg["frames"].size() == 4 and sn.hp == 2 and sn.rect().size.y <= 125.0 and absf(sn.rect().end.y - Cfg.SOIL_Y) < 1.0, "the snake has its 4 frames, 2 hp, is jumpable (%.0f px) and stands on the ground" % sn.rect().size.y)
@@ -3345,26 +3453,26 @@ func _initialize() -> void:
             sn_frames[sn.frame_idx] = true
         check(sn_frames.size() == 4 and sn_x0 - sn.x > 60.0 * 5.0, "it slithers through its 4 frames, faster than the ground scrolls (%.0f px in 1 s)" % (sn_x0 - sn.x))
         game.new_game()
-        game.run = 11
+        game.run = 8
         game.start_run()
         game.scroll_offset = 9000.0
         game._spawn_ground_enemies()
-        check(not game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "snake").is_empty(), "a night run 11 sends in snakes")
-        game.run = 10
+        check(not game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "snake").is_empty(), "a night run 8 sends in snakes")
+        game.run = 7
         game.start_run()
         game.scroll_offset = 9000.0
         game._spawn_ground_enemies()
-        check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "snake").is_empty(), "...but not run 10")
+        check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "snake").is_empty(), "...but not run 7")
     else:
         game.new_game()
-        game.run = 11
+        game.run = 8
         game.start_run()
         game.scroll_offset = 9000.0
         game._spawn_ground_enemies()
         check(game.enemies.filter(func(e: Enemy) -> bool: return e.kind == "snake").is_empty(), "no snake art: it never spawns (and no crash)")
 
     # what really spawns in a run: only that run's kinds (the spawn timers are driven by hand)
-    for r in range(1, 10):
+    for r in [1, 2, 3, 4, 5, 6, 16, 17, 18]:
         game.new_game()
         game.run = r
         game.start_run()
@@ -3395,17 +3503,17 @@ func _initialize() -> void:
     check(gap1 == 1.0 and gap3 < gap1 and is_equal_approx(game.gap_factor, 1.0), "spawns get denser over three runs, then ease off")
 
     print("night mode")
-    check(not Game.is_night(9) and Game.is_night(10) and Game.is_night(11) and Game.is_night(12) and not Game.is_night(13), "runs 10 to 12 are played at night")
+    check(not Game.is_night(6) and Game.is_night(7) and Game.is_night(8) and Game.is_night(9) and not Game.is_night(10), "runs 7 to 9 are played at night")
     game.new_game()
-    game.run = 9
+    game.run = 6
     game.start_run()
-    check(game.background.modulate == Color.WHITE and game.layers["trees"].modulate == Color.WHITE and game.layers["player"].modulate == Color.WHITE, "run 9 is in daylight")
+    check(game.background.modulate == Color.WHITE and game.layers["trees"].modulate == Color.WHITE and game.layers["player"].modulate == Color.WHITE, "run 6 is in daylight")
     game.scroll_offset = 5000.0
     game._spawn_torches()
     check(game.torches.is_empty(), "...with no torches")
-    game.run = 10
+    game.run = 7
     game.start_run()
-    check(game.background.modulate.r < 0.25 and game.background.modulate.b < 0.4, "run 10: the sky is very dark")
+    check(game.background.modulate.r < 0.25 and game.background.modulate.b < 0.4, "run 7: the sky is very dark")
     check(game.layers["trees"].modulate.r < 0.6 and game.layers["ground"].modulate.r < 0.6 and game.layers["boxes"].modulate.r < 0.6, "...and so is everything else (darker than the day)")
     check(game.layers["player"].modulate.r > game.layers["trees"].modulate.r and game.layers["shots"].modulate == Color.WHITE and game.layers["popups"].modulate == Color.WHITE, "...except the shots and popups, and the squirrel stays readable")
     game.hud.refresh(game._hud_state())
@@ -3443,15 +3551,15 @@ func _initialize() -> void:
     torch.update(1.0, 1.0 / 60.0)
     check(not torch.active, "a torch that left the screen is dropped")
     check(not game.is_ancestor_of(torch) or torch.get_parent() == game.layers["torches"], "torches live in their own layer, behind everything")
-    game.run = 13
+    game.run = 10
     game.start_run()
-    check(game.background.modulate == Color.WHITE and game.torches.is_empty() and game.layers["player"].modulate == Color.WHITE, "run 13 is back to daylight, torches gone")
+    check(game.background.modulate == Color.WHITE and game.torches.is_empty() and game.layers["player"].modulate == Color.WHITE, "run 10 is back to daylight, torches gone")
     game.hud.refresh(game._hud_state())
     check(game.hud.score_label.get_theme_color("font_color") == Color.BLACK, "...and black HUD text")
 
     print("moon runs")
-    check(not Game.is_moon_run(15) and Game.is_moon_run(16) and Game.is_moon_run(17) and Game.is_moon_run(18) and not Game.is_moon_run(19) and not Game.is_moon_run(4) and not Game.is_moon_run(28), "only runs 16, 17 and 18 are on the moon")
-    for mr in [16, 17, 18]:
+    check(not Game.is_moon_run(12) and Game.is_moon_run(13) and Game.is_moon_run(14) and Game.is_moon_run(15) and not Game.is_moon_run(16) and not Game.is_moon_run(4) and not Game.is_moon_run(31), "only runs 13, 14 and 15 are on the moon")
+    for mr in [13, 14, 15]:
         game.run = mr
         game.start_run()
         game.hud.refresh(game._hud_state())
@@ -3466,9 +3574,9 @@ func _initialize() -> void:
             level = level and ground_img.get_pixel(gx, 0).a == 1.0
         check(game.background.moon_surface_tex.get_width() >= Cfg.SCREEN_W and game.background.moon_sky_tex.get_width() >= Cfg.SCREEN_W and Background.MOON_SURFACE_Y + ground_img.get_height() == Cfg.SCREEN_H and game.background.moon_sky_tex.get_height() > Background.MOON_SURFACE_Y, "...its layers cover the screen")
         check(level and Background.MOON_SURFACE_Y <= Cfg.SOIL_Y and Cfg.SOIL_Y - Background.MOON_SURFACE_Y <= 6.0, "...the ground is cut level, where the characters stand")
-    game.run = 16
+    game.run = 13
     _quiet(game)
-    check(game.clouds.is_empty() and Game.cloud_rows(16).is_empty(), "no clouds on the moon")
+    check(game.clouds.is_empty() and Game.cloud_rows(13).is_empty(), "no clouds on the moon")
     game.next_tree = 0.0
     game.scroll_offset = 5000.0
     game._spawn_trees()
@@ -3482,7 +3590,7 @@ func _initialize() -> void:
     game.next_life = 0.0
     game._spawn_life_pickup()
     check(game.life_pickups.size() == 1 and game.life_pickups[0].y == Game.MOON_PICKUP_Y, "so does the 1UP heart")
-    var moon_casts := {16: ["space_skunk", "space_tank", "spaceman"], 17: ["space_skunk", "space_tank", "spaceman"], 18: ["space_skunk", "space_tank", "spaceman"]}
+    var moon_casts := {13: ["space_skunk", "space_tank", "spaceman"], 14: ["space_skunk", "space_tank", "spaceman"], 15: ["space_skunk", "space_tank", "spaceman"]}
     for mr: int in moon_casts:
         for has_art: bool in [true, false]:
             var cast: Array = Game.kinds_for_run(mr, func(_k: String) -> bool: return has_art)
@@ -3490,7 +3598,7 @@ func _initialize() -> void:
         var full: Array = Game.kinds_for_run(mr, func(_k: String) -> bool: return true)
         full.sort()
         check(full == moon_casts[mr], "run %d: space skunk, spaceman and space tank, no crocodile %s" % [mr, full])
-    game.run = 16
+    game.run = 13
     game.start_run()
     var flew := false
     for i in 2400:
@@ -3500,7 +3608,7 @@ func _initialize() -> void:
         game.frame(1.0 / 60.0)
         flew = flew or game.enemies.any(func(e: Enemy) -> bool: return e.air and not e.defeated)
     check(not flew, "no bird or pterodactyl shows up on the moon")
-    game.run = 16
+    game.run = 13
     game.start_run()
     var met := {}
     var gassed := false
@@ -3517,10 +3625,10 @@ func _initialize() -> void:
     var ss := Enemy.create("space_skunk", 400.0, 400.0)
     check(ss.cfg["frames"].size() == 3 and ss.sprite != null and absf(ss.rect().end.y - (400.0 + 0.96 * ss.h)) < 0.5 and ss.hp == Enemy.KINDS["skunk"]["hp"], "it has its 3 helmeted frames and is as tough as a skunk")
     ss.free()
-    game.run = 19
-    check(Game.kinds_for_run(19).has("skunk") and not Game.kinds_for_run(19).has("space_skunk") and not Game.kinds_for_run(19).has("spaceman"), "run 19 has the plain skunk again")
-    # a spaceman's jump on the moon: higher, longer, and its poses spread over the whole of it
     game.run = 16
+    check(Game.kinds_for_run(16).has("skunk") and not Game.kinds_for_run(16).has("space_skunk") and not Game.kinds_for_run(16).has("spaceman"), "run 16 has the plain skunk again")
+    # a spaceman's jump on the moon: higher, longer, and its poses spread over the whole of it
+    game.run = 13
     _quiet(game)
     var sm := Enemy.create("spaceman", 700.0, Cfg.SOIL_Y - 80.0)
     sm.leap()
@@ -3566,14 +3674,14 @@ func _initialize() -> void:
         return [peak, air_ticks]
     for jumper: Array in [["the squirrel", squirrel_jump], ["the crocodile", croco_jump]]:
         var earth: Array = jumper[1].call(4)
-        var moon_jump: Array = jumper[1].call(16)
+        var moon_jump: Array = jumper[1].call(13)
         check(moon_jump[0] > earth[0] * 1.7 and moon_jump[1] > earth[1] * 1.7, "%s jumps higher and longer on the moon (%d px, %d ticks; on earth %d px, %d ticks)" % [jumper[0], moon_jump[0], moon_jump[1], earth[0], earth[1]])
         if jumper[0] == "the squirrel":
             check(Cfg.SOIL_Y - game.squirrel.h - moon_jump[0] > 0.0, "...without leaving the screen")
-    game.run = 19
+    game.run = 16
     _quiet(game)
-    check(not game.background.moon and not game.clouds.is_empty(), "run 19 is back on earth, with its clouds")
-    check(Cfg.gravity_scale == 1.0 and Game.kinds_for_run(19).has("bird") and Game.kinds_for_run(19).has("ptero"), "...its usual gravity and its birds")
+    check(not game.background.moon and not game.clouds.is_empty(), "run 16 is back on earth, with its clouds")
+    check(Cfg.gravity_scale == 1.0 and Game.kinds_for_run(16).has("bird") and Game.kinds_for_run(16).has("ptero"), "...its usual gravity and its birds")
 
     print("Diver Armor")
     game.new_game()
@@ -3699,23 +3807,23 @@ func _initialize() -> void:
 
     print("bosses")
     var boss_kinds: Array[String] = []
-    for tier in 8:
+    for tier in 12:
         var bb := Enemy.create_boss(tier, 0.0, 0.0)
         boss_kinds.append(bb.kind)
         var tallest := 170.0 if bb.kind == "boss_golem" else 125.0  # (the golem is jumped on the moon)
         check((bb.flies() or bb.rect().size.y <= tallest) and bb.hp >= 10, "boss %s (tier %d) is jumpable unless it flies (%.0f px tall) and tough (%d hp)" % [bb.kind, tier, bb.rect().size.y, bb.hp])
-    check(boss_kinds == ["boss_beaver", "boss_boar", "boss_virus", "boss_cyclop", "boss_alien", "boss_golem", "boss_virus", "boss_cyclop"], "bosses cycle beaver, boar, virus monster, cyclops, with the alien at run 15 and the rock golem at run 18 %s" % [boss_kinds])
-    check(Enemy.create_boss(0, 0.0, 0.0).kind == "boss_beaver" and Enemy.create_boss(8, 0.0, 0.0).kind == "boss_beaver", "runs 3 and 27 keep the beaver")
-    check(Enemy.create_boss(3, 0.0, 0.0).kind == "boss_cyclop" and Enemy.create_boss(3, 0.0, 0.0).hp == 36 and Enemy.create_boss(7, 0.0, 0.0).hp == 42, "the cyclops (run 12) has 36 hp, 6 more on the next cycle")
+    check(boss_kinds == ["boss_beaver", "boss_boar", "boss_cyclop", "boss_alien", "boss_golem", "boss_virus", "boss_beaver", "boss_boar", "boss_cyclop", "boss_beaver", "boss_boar", "boss_virus"], "bosses cycle beaver, boar, cyclops, alien (run 12), rock golem (run 15), virus monster (run 18), then again without the alien and the golem %s" % [boss_kinds])
+    check(Enemy.create_boss(0, 0.0, 0.0).kind == "boss_beaver" and Enemy.create_boss(6, 0.0, 0.0).kind == "boss_beaver", "runs 3 and 21 keep the beaver")
+    check(Enemy.create_boss(2, 0.0, 0.0).kind == "boss_cyclop" and Enemy.create_boss(2, 0.0, 0.0).hp == 36 and Enemy.create_boss(8, 0.0, 0.0).hp == 42, "the cyclops (run 9) has 36 hp, 6 more on the next cycle")
     game.new_game()
-    game.run = 12
+    game.run = 9
     game.start_run()
     game.run_time = Game.RUN_SECONDS - 0.01
     game.frame(dt)
     game.frame(dt)
-    check(game.boss != null and game.boss.kind == "boss_cyclop", "the boss at the end of run 12 is the cyclops")
+    check(game.boss != null and game.boss.kind == "boss_cyclop", "the boss at the end of run 9 is the cyclops")
     # the virus monster lobs viruses with its tail instead of spitting fire
-    var vb := Enemy.create_boss(2, 540.0, 310.0)
+    var vb := Enemy.create_boss(5, 540.0, 310.0)
     vb.boss_state = "idle"
     vb.shoot_cd = 0.0
     var frames_seen := {}
@@ -3770,7 +3878,7 @@ func _initialize() -> void:
 
 
     # the cyclops: earthquake (a ground wave and a screen shake), club attack, walking
-    var cy := Enemy.create_boss(3, 520.0, 300.0)
+    var cy := Enemy.create_boss(2, 520.0, 300.0)
     cy.boss_state = "idle"
     cy.shoot_cd = 0.0
     var cy_frames := {}
@@ -3792,7 +3900,7 @@ func _initialize() -> void:
     check(cy_quake_at > 1.0 and cy_quake_at < 1.5 and not cy_shots.has("fire") and not cy_shots.has("virus") and not cy_cut, "the cyclops brings an earthquake down about 1.25 s into its stomp (%.2f s), no fireballs" % cy_quake_at)
     if cy.cfg["frames"].size() >= 20:
         check(cy_frames.has(0) and cy_frames.has(14) and cy_frames.has(17) and cy_frames.has(19), "...playing its earthquake poses (frames %s)" % [cy_frames.keys()])
-        var cy2 := Enemy.create_boss(3, 520.0, 300.0)
+        var cy2 := Enemy.create_boss(2, 520.0, 300.0)
         cy2.boss_state = "warn"
         var winds := {}
         for i in 60:
@@ -3804,12 +3912,12 @@ func _initialize() -> void:
             cy2.update(3.0, dt)
             lunges[cy2.frame_idx] = true
         check(cy2.boss_state == "charge" and (lunges.has(9) or lunges.has(10)), "...then it lunges with the club out front")
-        var cy3 := Enemy.create_boss(3, 520.0, 300.0)
+        var cy3 := Enemy.create_boss(2, 520.0, 300.0)
         check(cy3.rect().size.y <= 125.0 and cy3.rect().size.y > 90.0, "the cyclops is a big but jumpable body (%.0f px tall)" % cy3.rect().size.y)
     game.new_game()
     _quiet(game)
     game.shake = 0.0
-    var cy4 := Enemy.create_boss(3, 520.0, 300.0)
+    var cy4 := Enemy.create_boss(2, 520.0, 300.0)
     game.layers["ground"].add_child(cy4)
     game.enemies.append(cy4)
     game._fire_enemy_shot(cy4, "quake")

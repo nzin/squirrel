@@ -66,23 +66,25 @@ const CROCO_SPAWN_DISTANCE := 2300
 const BEE_SPAWN_DISTANCE := 1700    # swarms of 3
 const RACCOON_SPAWN_DISTANCE := 2600
 const OWL_SPAWN_DISTANCE := 2800
-const SNAKE_FROM_RUN := 11   # night runs 11-12 (needs its local-only art)
-const SNAKE_TO_RUN := 12
+const SNAKE_FROM_RUN := 8    # night runs 8-9 (needs its local-only art)
+const SNAKE_TO_RUN := 9
 const SNAKE_SPAWN_DISTANCE := 2200
 const PLANT_SPAWN_DISTANCE := 2400  # carnivorous plants on the floor of the water runs
 
-## The water runs (13-15): the ground has water holes, with wooden platforms (Plank) on two levels.
-const WATER_FROM_RUN := 13
-const WATER_TO_RUN := 15
+## The water runs (10-12): the ground has water holes, with wooden platforms (Plank) on two levels.
+const WATER_FROM_RUN := 10
+const WATER_TO_RUN := 12
 const NARWHAL_FIRST := 450         # px swum before the first narwhal of a dive level
 const NARWHAL_SPAWN_DISTANCE := 800
 const NARWHAL_DEPTHS := Vector2(160.0, 430.0)  # the highest and lowest y they swim in at
-const SEA_MECHA_FROM_RUN := 14     # the dive levels with a walker on the sea bed: 14b and 15b
+const PIRANHA_FIRST := 700         # px swum before the first piranha of 12b (the last dive level)
+const PIRANHA_SPAWN_DISTANCE := 1100
+const SEA_MECHA_FROM_RUN := 11     # the dive levels with a walker on the sea bed: 11b and 12b
 const SEA_MECHA_FIRST := 900       # px swum before the first one
 const SEA_MECHA_SPAWN_DISTANCE := 1400
 const PULSE_MAX_RISE := 1.2        # radians: how steeply up the walker's gun can fire...
 const PULSE_MAX_DIP := 0.2         # ...and how far below level
-const SEA_BOSS_START_Y := 200.0    # where the octopus of 15b swims in
+const SEA_BOSS_START_Y := 200.0    # where the octopus of 12b swims in
 const SEA_ACORN_DISTANCE := 800    # px between the rainbow acorns drifting by during its fight
 const CHEST_FIRST := 600           # px swum before the first treasure chest on the sea bed
 const CHEST_SPAWN_DISTANCE := 3300  # px to the next one (11 s)...
@@ -109,33 +111,46 @@ const TERRAIN := {
 }
 const TERRAIN_ORDER: Array[String] = ["puddle", "garden", "stairs", "lake", "bridge"]  # the first ones of a run; then at random
 
-## The moon runs (16-18, no later cycle): the background is the surface of the moon under a starry
+## The moon runs (13-15, no later cycle): the background is the surface of the moon under a starry
 ## sky (see Background.set_moon), with no clouds, no trees and no flying animals, under a lighter
 ## gravity (Cfg.MOON_GRAVITY). The ground opponents and the bosses follow the cycle; the pickups that
 ## ride clouds elsewhere float above the ground.
-const MOON_FROM_RUN := 16
-const MOON_TO_RUN := 18
+const MOON_FROM_RUN := 13
+const MOON_TO_RUN := 15
 const MOON_PICKUP_Y := 320.0 # top of a pickup floating over the moon: a jump from the ground reaches it
 
-## The content (casts, night mode) goes in cycles of CYCLE_RUNS runs: run 13 is like run 1, run 24
-## like run 12 (night, cyclops). The difficulty keeps rising with the real run number (armor, speed).
-const CYCLE_RUNS := 12
+## The content (casts, night mode) goes in cycles of CYCLE_RUNS runs: run 19 is like run 1, run 25
+## like run 7 (night). The water and the moon runs come once only (their slots are plain day runs the
+## second time round). The difficulty keeps rising with the real run number (armor, speed).
+const CYCLE_RUNS := 18
 
 ## Which opponents appear in which run of the cycle. The bird is in every run and the pterodactyl in
-## every run from PTERO_FROM_RUN on; the others follow this table (index = cycle run - 1). The owl, the bee swarm and the raccoon
+## every run of the cycle but those of NO_PTERO_RUNS; the others follow this table (index = cycle run - 1). The owl, the bee swarm and the raccoon
 ## are licensed local-only art: without it (Enemy.is_available) the public opponents of
 ## RUN_KIND_FALLBACK stand in (never twice in one run).
 ## Night mode: runs NIGHT_FROM_RUN to NIGHT_TO_RUN are played at night - everything darker (the sky
 ## most), a torch with an animated flame every so often (see Torch), the HUD text in white.
-const NIGHT_FROM_RUN := 10
-const NIGHT_TO_RUN := 12
+const NIGHT_FROM_RUN := 7
+const NIGHT_TO_RUN := 9
 const NIGHT_SKY := Color(0.14, 0.16, 0.32)
 const NIGHT_WORLD := Color(0.45, 0.48, 0.7)
 const NIGHT_PLAYER := Color(0.7, 0.72, 0.9)
 const TORCH_SPACING := 800  # scroll px between two torches (plus up to 400 more)
 const PHOENIX_SPAWN_DISTANCE := 2600  # night runs: burning ashes roll in this often (one phoenix at a time)
-const PTERO_FROM_RUN := 2
+const NO_PTERO_RUNS := [1, 10]  # run 1, and run 10 which is like it (the water runs have the casts of runs 1-3)
+## Runs 7-9 are the night runs: their own ground cast (the phoenix and, from 8, the snake come on top):
+## run 7 skunk; runs 8 and 9 beaver only (no skunk, and the mole is gone from run 9). Runs 10-12 are
+## the water runs, 13-15 the moon runs (WATER_KIND_SWAP / MOON_KIND_SWAP), 16-18 the owl, bee and raccoon.
 const RUN_KINDS := [
+    ["skunk"],
+    ["skunk", "beaver"],
+    ["skunk", "beaver", "mole"],
+    ["skunk", "mole", "croco"],
+    ["skunk", "mole", "owl"],
+    ["skunk", "mole", "croco", "owl"],
+    ["skunk"],
+    ["beaver"],
+    ["beaver"],
     ["skunk"],
     ["skunk", "beaver"],
     ["skunk", "beaver", "mole"],
@@ -146,9 +161,6 @@ const RUN_KINDS := [
     ["skunk", "owl", "bee"],
     ["skunk", "owl", "bee", "raccoon"],
 ]
-## The night runs (10-12) have their own ground cast (the phoenix and, from 11, the snake come on top):
-## run 10 skunk; runs 11 and 12 beaver only (no skunk, and the mole is gone from run 12).
-const NIGHT_KINDS := {10: ["skunk"], 11: ["beaver"], 12: ["beaver"]}
 const RUN_KIND_FALLBACK := {"owl": "ptero", "bee": "beaver", "raccoon": "croco"}
 const WATER_KIND_SWAP := {"mole": "spaceman", "skunk": "croco"}  # who takes whose place in the water runs
 const MOON_KIND_SWAP := {"mole": "spaceman", "skunk": "space_skunk", "croco": "space_tank"}  # ...and on the moon
@@ -256,8 +268,9 @@ var next_terrain := TERRAIN_FIRST
 var terrain_count := 0             # stretches of terrain spawned in this run
 var croc: CrocBite = null          # the squirrel is being eaten (until it respawns)
 var water_safe := false            # held up by the water: it was wading (diver) or punching (fist) when it got there
-var underwater := false            # in the dive level of a water run (13b-15b), see _enter_underwater
+var underwater := false            # in the dive level of a water run (10b-12b), see _enter_underwater
 var next_narwhal := 0.0            # scroll_offset at which the next one swims in (dive levels only)
+var next_piranha := 0.0            # ...the next piranha (12b only)
 var next_sea_mecha := 0.0          # ...and at which the next walker comes along the sea bed
 var next_sea_acorn := 0.0          # ...and the next rainbow acorn of the underwater boss fight
 var next_chest := 0.0              # ...and the next treasure chest of a dive level
@@ -341,7 +354,7 @@ static func first_health() -> int:
 
 
 ## Does a new game begin wearing the Diver Armor? With START_WITH_ARMOR=1 it does (handy to try a
-## dive: START_AT=13 START_WITH_ARMOR=1).
+## dive: START_AT=10 START_WITH_ARMOR=1).
 static func first_armor() -> bool:
     return OS.get_environment("START_WITH_ARMOR").strip_edges() == "1"
 
@@ -364,13 +377,13 @@ static func kinds_for_run(run_number: int, available := Callable()) -> Array[Str
         available = Enemy.is_available
     var cycle := Game.cycle_run(run_number)
     var out: Array[String] = ["bird"]
-    if cycle >= PTERO_FROM_RUN:
+    if not NO_PTERO_RUNS.has(cycle):
         out.append("ptero")
     if Game.is_night(run_number) and available.call("phoenix"):
         out.append("phoenix")  # (no art: no phoenix, nothing stands in for it)
     if cycle >= SNAKE_FROM_RUN and cycle <= SNAKE_TO_RUN and available.call("snake"):
         out.append("snake")
-    var table: Array = NIGHT_KINDS[cycle] if NIGHT_KINDS.has(cycle) else RUN_KINDS[(cycle - 1) % RUN_KINDS.size()]
+    var table: Array = RUN_KINDS[cycle - 1]
     for entry: String in table:
         var swap: Dictionary = WATER_KIND_SWAP if Game.is_water_run(run_number) else (MOON_KIND_SWAP if Game.is_moon_run(run_number) else {})
         var k: String = swap.get(entry, entry)
@@ -552,7 +565,7 @@ func _boss_explosions() -> void:
 func _spawn_boss() -> void:
     boss_spawned = true
     var tier := run / BOSS_EVERY - 1
-    if underwater:  # 15b has its own boss, the octopus, in mid water
+    if underwater:  # 12b has its own boss, the octopus, in mid water
         boss = Enemy.create("boss_octopus", Cfg.SPAWN_X, SEA_BOSS_START_Y)
     else:
         boss = Enemy.create_boss(tier, Cfg.SPAWN_X, 0.0)
@@ -1640,7 +1653,7 @@ func _dive() -> void:
     start_fade(_enter_underwater)
 
 
-## The underwater level of this water run (13b-15b), entered while the screen is black: the world
+## The underwater level of this water run (10b-12b), entered while the screen is black: the world
 ## above is gone, the diver swims over the sea bed with nobody about, and the run's clock goes on.
 ## Its end is the run's end (the shop, then the next run, back on land).
 func _enter_underwater() -> void:
@@ -1658,6 +1671,7 @@ func _enter_underwater() -> void:
     shake = 0.0
     scroll_offset = 0.0
     next_narwhal = NARWHAL_FIRST
+    next_piranha = PIRANHA_FIRST
     next_sea_mecha = SEA_MECHA_FIRST
     next_sea_acorn = 0.0
     next_chest = CHEST_FIRST
@@ -1787,7 +1801,8 @@ func _spawn_ground_enemies() -> void:
         next_tank = scroll_offset + _gap(TANK_SPAWN_DISTANCE, 1000)
 
 
-## The opponents of the dive levels: narwhals, at any depth, and from 14b on walkers on the sea bed.
+## The opponents of the dive levels: narwhals, at any depth, from 11b on walkers on the sea bed and in
+## 12b piranhas.
 ## Once the boss is there it fights alone, and only acorns drift by.
 func _spawn_sea_creatures() -> void:
     if boss_spawned:
@@ -1796,6 +1811,9 @@ func _spawn_sea_creatures() -> void:
     if scroll_offset >= next_narwhal:
         _spawn_enemy("narwhal", randf_range(NARWHAL_DEPTHS.x, NARWHAL_DEPTHS.y))
         next_narwhal = scroll_offset + _gap(NARWHAL_SPAWN_DISTANCE, 800)
+    if run == WATER_TO_RUN and scroll_offset >= next_piranha:
+        _spawn_enemy("piranha", randf_range(NARWHAL_DEPTHS.x, NARWHAL_DEPTHS.y))
+        next_piranha = scroll_offset + _gap(PIRANHA_SPAWN_DISTANCE, 900)
     if run >= SEA_MECHA_FROM_RUN and scroll_offset >= next_sea_mecha:
         _spawn_enemy("sea_mecha")
         next_sea_mecha = scroll_offset + _gap(SEA_MECHA_SPAWN_DISTANCE, 900)
@@ -2092,11 +2110,11 @@ func _update_bees(gd: float) -> void:
 
 ## The squirrel was touched by something dangerous. In the Diver Armor that costs one health
 ## point (and the armor breaks at 0); otherwise it is lethal.
-func _hurt() -> void:
+func _hurt(points := 1) -> void:
     if not armored:
         if squirrel.game_over:
             return  # already down
-        health -= 1
+        health -= points
         if health <= 0:
             squirrel.game_over = true
         else:  # survives: a short blinking grace, so one contact costs one point
@@ -2104,7 +2122,7 @@ func _hurt() -> void:
             audio.sfx("hit")
             invuln_timer = HURT_GRACE
         return
-    armor_hp = maxi(0, armor_hp - 1)
+    armor_hp = maxi(0, armor_hp - points)
     squirrel.armor_frac = float(armor_hp) / Weapons.ARMOR_HP
     squirrel.flash_hurt()
     audio.sfx("hit")
@@ -2143,6 +2161,11 @@ func _check_hazards() -> void:
                 if in_jaws and not e.bit:
                     _hurt()
                 e.bit = in_jaws
+            elif e.ai == "piranha":  # its open mouth bites once, then shuts
+                if e.jaws_active() and not e.bit and e.jaws_rect().intersects(sr):
+                    e.bit = true
+                    _hurt(e.bite_damage())
+                    e.snap_shut()
             elif e.hittable() and e.rect().intersects(sr) and _crossed(e.prev_x + e.hit_dx(), e.x + e.hit_dx()):
                 _hurt()
         for es in enemy_shots:  # projectiles hurt on any contact

@@ -2,12 +2,12 @@ class_name Background
 extends Node2D
 ## Two horizontally tiling strips: sky above the soil line, ground below.
 ## Both scroll at the world speed (driven by Game.scroll_offset).
-## On the moon (set_moon, runs 16-18) it draws two other tiling layers instead: a far sky with stars
+## On the moon (set_moon, runs 13-15) it draws two other tiling layers instead: a far sky with stars
 ## and planets that drifts slowly, and the cratered ground, cut level where the characters stand, at
 ## the world speed.
 ## Their pictures are local-only (godot/private/moon_sky.png and moon_surface.png, built by
 ## tools/make_moon_art.py, see CREDITS.md); without them a plainer moon is drawn.
-## Underwater (set_underwater, the dive levels 13b-15b) it draws the water, shafts of light and rising
+## Underwater (set_underwater, the dive levels 10b-12b) it draws the water, shafts of light and rising
 ## bubbles, with two tiling layers (original art, drawn by tools/make_underwater_art.py): hazy rocks
 ## and a wreck far off, and the sandy bed the diver swims over.
 

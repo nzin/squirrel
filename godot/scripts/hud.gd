@@ -214,7 +214,7 @@ func refresh(st: Dictionary) -> void:
     progress_boss_mark.visible = in_run and st["is_boss_run"]
     if in_run:
         var left := ceili(st["time_left"])
-        var run_name := Lang.t("RUN %d", [st["run"]]) + ("b" if st.get("underwater", false) else "")  # (13b: the dive level)
+        var run_name := Lang.t("RUN %d", [st["run"]]) + ("b" if st.get("underwater", false) else "")  # (10b: the dive level)
         run_label.text = "%s   %d:%02d" % [run_name, left / 60, left % 60]
         if st["boss_max"] > 0:
             run_label.text = "%s   %s" % [run_name, Lang.t("BOSS")]

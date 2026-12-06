@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the octopus boss art (end of 15b) in godot/private/ from six screenshot source frames (a red
+"""Builds the octopus boss art (end of 12b) in godot/private/ from six screenshot source frames (a red
 octopus on a flat blue background crossed by two thin guide lines), mirrored so that it looks left,
 at the diver.
 

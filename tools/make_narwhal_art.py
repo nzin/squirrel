@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the narwhal of the dive levels (runs 13b-15b): original art, drawn from scratch by this
+"""Draws the narwhal of the dive levels (runs 10b-12b): original art, drawn from scratch by this
 script.
 
     python3 tools/make_narwhal_art.py
