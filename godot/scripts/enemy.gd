@@ -18,9 +18,9 @@ extends Entity
 ##            platforms) and runs at you shooting its blaster; it can shoot in mid-jump
 ##    throw   raccoon: walks, stands up, throws a nut at you, eats, walks on
 ##    bite    carnivorous plant (water runs): rooted, blinks, lunges and snaps its jaws as you come by
-##    narwhal dive levels (13b-15b): swims at its own depth, blinks while lining its tusk up with you,
+##    narwhal dive levels (10b-12b): swims at its own depth, blinks while lining its tusk up with you,
 ##            then charges straight
-##    mecha   sea bed walker (14b and 15b): walks, stops, blinks and fires a pulse up at where you are
+##    mecha   sea bed walker (11b and 12b): walks, stops, blinks and fires a pulse up at where you are
 ##    phoenix night runs: burning ashes scroll in, the phoenix is born from the fire, flies, hovers
 ##            throwing fireballs, then leaves
 ## Kinds marked "private_only" (bee, owl, raccoon, phoenix, snake) use licensed local-only art: see is_available().
@@ -116,7 +116,22 @@ const KINDS := {
                 "res://private/narwhal_3.png"],
         },
     },
-    # The walker on the sea bed of 14b and 15b (see _update_mecha): our own drawing
+    # The piranha of 12b (see _update_piranha): licensed art (tools/make_piranha_art.py: mouth closed,
+    # mouth wide open, on one canvas, facing left, in godot/private/piranha_1..2.png); without it the game
+    # draws a plainer one itself. "jaws": where the open mouth bites, per frame, as fractions of the
+    # picture; "bite": what that costs the diver in points.
+    "piranha": {
+        "hit": Rect2(0.2, 0.12, 0.78, 0.65), "coins": 10,
+        "w": 119.0, "h": 112.0, "air": true, "hp": 1,
+        "frames": [], "bite": 2,
+        "jaws": [Rect2(), Rect2(0.0, 0.05, 0.5, 0.9)],
+        "interval": 0.2, "random_frames": false, "forward": -1.2, "fall_vx": -2.0,
+        "ai": "piranha",
+        "private": {
+            "frames": ["res://private/piranha_1.png", "res://private/piranha_2.png"],
+        },
+    },
+    # The walker on the sea bed of 11b and 12b (see _update_mecha): our own drawing
     # (tools/make_sea_mecha_art.py). Frames 1-3: walking, 4-6: shooting. Clean frames of a bought pack
     # can replace it: put them, all on one 5:4 canvas, facing left, feet on the bottom edge, in
     # godot/private/sea_mecha_1..6.png.
@@ -178,7 +193,7 @@ const KINDS := {
             "anim_frames": 4,  # frames 1-4 are the walk cycle; 5 holds the pot, 6 raises it, 8 sits up, 9 eats
         },
     },
-    # The snake (licensed art, local-only; night runs 11-12 only): slithers along the ground, fast.
+    # The snake (licensed art, local-only; night runs 8-9 only): slithers along the ground, fast.
     # Only its head and neck (the left 40% of the picture) are solid: the long body is low and harmless.
     # Without its art files it simply does not spawn.
     "snake": {
@@ -190,7 +205,7 @@ const KINDS := {
             "frames": ["res://private/snake_1.png", "res://private/snake_2.png", "res://private/snake_3.png", "res://private/snake_4.png"],
         },
     },
-    # The phoenix (licensed art, local-only; night runs 10-12 only, one at a time): burning ashes
+    # The phoenix (licensed art, local-only; night runs 7-9 only, one at a time): burning ashes
     # scroll in along the ground, a phoenix is born from the fire, flies up and hovers throwing
     # fireballs, then flies off. Frames 1-4: the ashes, 5-9: the birth, 10-17: the flight.
     # Without its art files it simply does not spawn.
@@ -199,7 +214,7 @@ const KINDS := {
         "w": 120.0, "h": 178.0, "air": false, "hp": 4,
         "frames": [], "private_only": true,
         "interval": 0.14, "random_frames": false, "forward": 0.0, "fall_vx": -2.5,
-        "ai": "phoenix", "shoot": "fireball", "shoot_from": 10, "shoot_gap": Vector2(1.5, 2.2),
+        "ai": "phoenix", "shoot": "fireball", "shoot_from": 7, "shoot_gap": Vector2(1.5, 2.2),
         "private": {
             "frames": ["res://private/phoenix_1.png", "res://private/phoenix_2.png", "res://private/phoenix_3.png",
                 "res://private/phoenix_4.png", "res://private/phoenix_5.png", "res://private/phoenix_6.png",
@@ -261,7 +276,7 @@ const KINDS := {
     # The third boss is a pink monster that lobs viruses (a tail swing throws them). Its art is
     # licensed and local-only too (godot/private/virus_1..9.png, see CREDITS.md); without it a giant
     # skunk takes its place, still lobbing viruses (it just has no throwing poses).
-    # The fourth boss (end of night run 12) is a club-swinging cyclops: it walks in, brings an
+    # The cyclops boss (end of night run 9) is club-swinging: it walks in, brings an
     # earthquake down (a ground wave to jump, with the screen shaking), then raises its club and
     # charges. Its art is licensed and local-only (godot/private/cyclop_1..20.png, see CREDITS.md);
     # without it a giant beaver takes its place (earthquakes and all, just without the poses).
@@ -285,7 +300,7 @@ const KINDS := {
             "w": 251.0, "h": 200.0, "hit": Rect2(0.26, 0.35, 0.51, 0.60),
         },
     },
-    # The boss of run 15: a big-headed alien in a domed flying machine (see _update_flyer_boss). It
+    # The boss of run 12: a big-headed alien in a domed flying machine (see _update_flyer_boss). It
     # hovers just above the ground, where acorns reach it, then climbs and flies a bombing run high
     # up. Licensed, local-only art (godot/private/alien_1..6.png: 3 flying, 3 dropping bombs, see
     # CREDITS.md); without it a drawn machine is used.
@@ -298,7 +313,7 @@ const KINDS := {
                 "res://private/alien_4.png", "res://private/alien_5.png", "res://private/alien_6.png"],
         },
     },
-    # The boss of run 18, on the moon: a rock golem that slams the ground (a leap, then a wave to jump)
+    # The boss of run 15, on the moon: a rock golem that slams the ground (a leap, then a wave to jump)
     # and throws boulders. Licensed, local-only art (godot/private/golem_1..11.png: 3 walking, 4 of the
     # slam, 4 of the throw, see CREDITS.md); without it a giant croco takes its place.
     "boss_golem": {
@@ -314,7 +329,7 @@ const KINDS := {
             "w": 248.0, "h": 210.0, "hit": Rect2(0.30, 0.22, 0.56, 0.76),
         },
     },
-    # The octopus, the boss of the dive level 15b (see _update_octopus). Frames 1-3: attacking, 4-6:
+    # The octopus, the boss of the dive level 12b (see _update_octopus). Frames 1-3: attacking, 4-6:
     # swimming (tentacles drawn together, opening, spread), looking left. Its art is licensed and local-only
     # (godot/private/octopus_1..6.png, boxes printed by tools/make_octopus_art.py); without it it is
     # drawn. "hit_attack": while its arms are thrown forward.
@@ -369,6 +384,16 @@ const NARWHAL_CHARGE := 3.5      # px per tick on top of the world's speed
 const NARWHAL_BOB := 8.0
 const NARWHAL_LOWEST := 441.0    # the lowest y: its body just over the sand
 
+## The piranha: it chases the diver's depth (PIRANHA_CHASE px per tick) and, with the diver within
+## PIRANHA_BITE_RANGE px ahead of its snout, throws its mouth open and lunges for PIRANHA_OPEN seconds;
+## the mouth that closes on the diver (or just closes) rests PIRANHA_REST seconds before the next try.
+const PIRANHA_CHASE := 1.6
+const PIRANHA_BITE_RANGE := 190.0
+const PIRANHA_OPEN := 0.55
+const PIRANHA_REST := 0.7
+const PIRANHA_LUNGE := 2.5       # px per tick on top of its swimming, while the mouth is open
+const PIRANHA_LOWEST := 410.0    # the lowest y: its belly just over the sand
+
 ## The sea bed walker: it stops to shoot while the diver is at least MECHA_MIN_GAP ahead of it (px),
 ## blinks for MECHA_AIM_TIME, then goes through its shooting frames (MECHA_POSE seconds each); the pulse
 ## leaves as the first one appears, from the gun's mouth (fractions of its picture, printed by
@@ -379,7 +404,7 @@ const MECHA_SHOOT := [3, 4, 5]
 const MECHA_POSE := 0.2
 const MECHA_MUZZLE := Vector2(0.093, 0.633)
 
-## The octopus (boss of 15b): its two loops of art frames, how it swims (px per tick), how long it
+## The octopus (boss of 12b): its two loops of art frames, how it swims (px per tick), how long it
 ## hovers between attacks and blinks before one (seconds), when in an ink attack each blob leaves, and
 ## the point they leave from (fractions of its picture, printed by tools/make_octopus_art.py).
 const OCTOPUS_SWIM := [3, 4, 5, 4]
@@ -399,12 +424,13 @@ const OCTOPUS_DEPTHS := Vector2(90.0, 385.0)  # the highest and lowest y it swim
 
 const DEFEAT_HOP_HEIGHT := 20.0
 
-# One boss every 3rd run, cycling through BOSSES (runs 3, 6, 9, 12, then over again, tougher), except
-# where SPECIAL_BOSSES puts another one.
-const BOSSES: Array[String] = ["boss_beaver", "boss_boar", "boss_virus", "boss_cyclop"]
-## Bosses that take the place of the cycle's one at a given tier (0-based): the alien ends run 15, the
-## rock golem run 18.
-const SPECIAL_BOSSES := {4: "boss_alien", 5: "boss_golem"}
+# One boss every 3rd run, cycling through BOSSES (runs 3, 6, 9, 12, 15, 18, then over again, tougher),
+# except where SPECIAL_BOSSES puts another one: the first time round the water and the moon runs end
+# with the alien and the rock golem, the second time the beaver and the boar stand in.
+const BOSSES: Array[String] = ["boss_beaver", "boss_boar", "boss_cyclop", "boss_beaver", "boss_boar", "boss_virus"]
+## Bosses that take the place of the cycle's one at a given tier (0-based): the alien ends run 12, the
+## rock golem run 15.
+const SPECIAL_BOSSES := {3: "boss_alien", 4: "boss_golem"}
 const BOSS_STOP_MARGIN := 40.0
 const BOSS_IDLE_TIME := 2.0
 const BOSS_WARN_TIME := 0.8
@@ -539,7 +565,7 @@ var prev_x := 0.0
 var frame_idx := 0
 var anim_timer := 0.0
 
-var bit := false          # plant only: its jaws are on the squirrel and have already hurt it
+var bit := false          # plant, piranha: its jaws are on the squirrel and have already hurt it
 var underground := false  # mole only
 var mole_timer := 0.0
 var mole_interval := 0.0
@@ -653,6 +679,9 @@ func setup(enemy_kind: String, px: float, py: float) -> void:
         ai_timer = randf_range(0.0, 0.25)  # (it stops soon after it shows up)
     if ai == "narwhal":
         ai_state = "swim"
+    if ai == "piranha":
+        ai_state = "swim"
+        ai_timer = randf_range(0.2, 0.5)
     if ai == "mecha":
         ai_state = "walk"
         ai_timer = randf_range(0.0, 0.3)  # (it shoots soon after it shows up)
@@ -781,6 +810,8 @@ func update(scroll_speed: float, delta: float, target := Rect2()) -> void:
                 _update_narwhal(scroll_speed, delta, target)
             "mecha":
                 _update_mecha(scroll_speed, delta, target)
+            "piranha":
+                _update_piranha(scroll_speed, delta, target)
             _:
                 _update_walker(scroll_speed, delta)
                 if ai == "wave":
@@ -1022,9 +1053,22 @@ func jaws_rect() -> Rect2:
     return Rect2(x + r.position.x * w, y + r.position.y * h, r.size.x * w, r.size.y * h).grow(-PLANT_JAWS_FORGIVE)
 
 
-## Does touching its head hurt? (Not while it rests after a bite.)
+## Does touching its head hurt? (Not while it rests after a bite; the piranha only with its mouth open.)
 func jaws_active() -> bool:
+    if ai == "piranha":
+        return hittable() and ai_state == "open"
     return ai == "bite" and hittable() and ai_state != "rest"
+
+
+## What a bite of its jaws costs (points).
+func bite_damage() -> int:
+    return cfg.get("bite", 1)
+
+
+## The piranha's mouth closes on whatever it found (Game calls it after a bite): it rests, mouth shut.
+func snap_shut() -> void:
+    if ai == "piranha" and ai_state == "open":
+        _piranha_to("swim", PIRANHA_REST)
 
 
 ## The spaceman walks in; once on screen it takes turns between a long floating jump and an attack:
@@ -1342,7 +1386,7 @@ func _update_boss(scroll_speed: float, delta: float) -> void:
                     _show_frame(0)
 
 
-## The octopus of 15b swims in, then hovers on the right, following the diver up and down. It blinks
+## The octopus of 12b swims in, then hovers on the right, following the diver up and down. It blinks
 ## red and takes one of two attacks in turn: it spits three blobs of ink at the diver, or it lunges
 ## across the screen at the depth the diver was at when the blinking began, then swims back. It swims
 ## under its own power: the scrolling does not carry it.
@@ -1641,6 +1685,38 @@ func _update_narwhal(scroll_speed: float, delta: float, target: Rect2) -> void:
             x -= NARWHAL_CHARGE * speed_mult * Cfg.time_scale
     if x + w < 0.0:
         active = false
+
+
+## The piranha swims in with its mouth shut, drifting up or down to the diver's depth. Once the diver
+## is close ahead (and it is fully in sight) it opens its mouth wide and lunges: that is the bite.
+func _update_piranha(scroll_speed: float, delta: float, target: Rect2) -> void:
+    prev_x = x
+    x -= scroll_speed
+    x += _forward()
+    ai_timer -= delta
+    if target.size != Vector2.ZERO:
+        var level := target.get_center().y - (hitbox.position.y + hitbox.size.y / 2.0) * h
+        y = move_toward(y, clampf(level, 0.0, PIRANHA_LOWEST), PIRANHA_CHASE * speed_mult * Cfg.time_scale)
+    match ai_state:
+        "swim":
+            if ai_timer <= 0.0 and target.size != Vector2.ZERO and x + w <= Cfg.SCREEN_W:
+                var gap := _gap_to(target)
+                if gap > -20.0 and gap < PIRANHA_BITE_RANGE:
+                    _piranha_to("open", PIRANHA_OPEN)
+                    pending_sound = "warn"
+        "open":
+            x -= PIRANHA_LUNGE * speed_mult * Cfg.time_scale
+            if ai_timer <= 0.0:
+                _piranha_to("swim", PIRANHA_REST)
+    if x + w < 0.0:
+        active = false
+
+
+func _piranha_to(state: String, seconds: float) -> void:
+    ai_state = state
+    ai_timer = seconds
+    bit = false
+    _show_frame(1 if state == "open" else 0)
 
 
 ## The sea bed walker strides toward the diver. Fully in sight and not too close, it plants its feet (the
@@ -1965,6 +2041,41 @@ func _draw_octopus() -> void:
     draw_line(eye - Vector2(7.0, 0.0), eye + Vector2(4.0, 0.0), dark, 5.0)
 
 
+## The piranha without its art: a yellow fish with blue spots, an angry eye and, when it bites, its
+## mouth open with teeth above and below.
+func _draw_piranha() -> void:
+    var dark := Color8(36, 24, 20)
+    var yellow := Color8(250, 206, 40)
+    var blue := Color8(70, 190, 240)
+    var open := frame_idx == 1
+    var c := Vector2(w * 0.6, h * 0.42)
+    draw_colored_polygon(PackedVector2Array([Vector2(w * 0.82, h * 0.42), Vector2(w * 1.0, h * 0.2), Vector2(w * 0.97, h * 0.42), Vector2(w * 1.0, h * 0.64)]), blue)
+    draw_circle(c, w * 0.27, dark)
+    draw_circle(c, w * 0.27 - 3.0, yellow)
+    for p: Vector3 in [Vector3(0.66, 0.28, 7.0), Vector3(0.77, 0.43, 5.0), Vector3(0.6, 0.5, 4.5)]:
+        draw_circle(Vector2(w * p.x, h * p.y), p.z, blue)
+    var eye := Vector2(w * 0.5, h * 0.3)
+    draw_circle(eye, 8.0, dark)
+    draw_circle(eye, 6.0, Color8(244, 244, 240))
+    draw_circle(eye + Vector2(-1.5, 1.0), 2.2, dark)
+    draw_line(eye + Vector2(-9.0, -7.0), eye + Vector2(8.0, -2.0), dark, 3.0)
+    if open:
+        var jaw := PackedVector2Array([Vector2(w * 0.42, h * 0.3), Vector2(w * 0.02, h * 0.04), Vector2(w * 0.05, h * 0.92), Vector2(w * 0.5, h * 0.64)])
+        draw_colored_polygon(jaw, Color8(120, 24, 40))
+        draw_polyline(PackedVector2Array([jaw[0], jaw[1], jaw[2], jaw[3]]), dark, 3.0)
+        for i in 4:  # teeth, top and bottom
+            var t := i / 3.0
+            var top := jaw[1].lerp(jaw[0], t)
+            draw_colored_polygon(PackedVector2Array([top, top + Vector2(7.0, 0.0), top + Vector2(2.0, 14.0)]), Color8(250, 244, 220))
+            var bottom := jaw[2].lerp(jaw[3], t)
+            draw_colored_polygon(PackedVector2Array([bottom, bottom + Vector2(7.0, 0.0), bottom + Vector2(3.0, -14.0)]), Color8(250, 244, 220))
+    else:
+        draw_line(Vector2(w * 0.4, h * 0.52), Vector2(w * 0.6, h * 0.56), dark, 3.0)
+        for i in 4:
+            var tx := w * (0.42 + 0.045 * i)
+            draw_colored_polygon(PackedVector2Array([Vector2(tx, h * 0.53), Vector2(tx + 6.0, h * 0.54), Vector2(tx + 2.0, h * 0.45)]), Color8(250, 244, 220))
+
+
 ## The foam where a swimmer breaks the surface, and the ripples it leaves behind.
 func _draw_wake() -> void:
     var line := SWIM_WATERLINE - y
@@ -1985,6 +2096,8 @@ func _draw() -> void:
             _draw_tank()
         elif cfg.get("octopus", false):
             _draw_octopus()
+        elif ai == "piranha":
+            _draw_piranha()
         elif flies():
             _draw_alien()
     if defeated:

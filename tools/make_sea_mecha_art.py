@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the sea bed walker of the dive levels 14b and 15b: original art, drawn from scratch by this
+"""Draws the sea bed walker of the dive levels 11b and 12b: original art, drawn from scratch by this
 script (a yellow diving-bell machine on two piston legs, with a porthole, a periscope and a gun).
 
     python3 tools/make_sea_mecha_art.py

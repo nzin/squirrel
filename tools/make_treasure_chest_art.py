@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the treasure chest of the dive levels (runs 13b-15b): original art, drawn from scratch by
+"""Draws the treasure chest of the dive levels (runs 10b-12b): original art, drawn from scratch by
 this script (an open wooden chest with silver trim, heaped with golden acorns and a few gems).
 
     python3 tools/make_treasure_chest_art.py

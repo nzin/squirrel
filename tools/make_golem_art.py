@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the rock golem boss art (run 18) in godot/private/ from eleven screenshot source frames (a
+"""Builds the rock golem boss art (run 15) in godot/private/ from eleven screenshot source frames (a
 grey stone golem with pink eyes, facing left, on a flat grey background crossed by two thin guide
 lines).
 

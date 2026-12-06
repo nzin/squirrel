@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the squirrel of the moon runs (16-18): its picture with the space skunk's glass helmet
+"""Builds the squirrel of the moon runs (13-15): its picture with the space skunk's glass helmet
 (collar ring and antenna included) over the head.
 
     python3 tools/make_space_squirrel_art.py
