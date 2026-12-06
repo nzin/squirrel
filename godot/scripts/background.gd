@@ -7,6 +7,9 @@ extends Node2D
 ## the world speed.
 ## Their pictures are local-only (godot/private/moon_sky.png and moon_surface.png, built by
 ## tools/make_moon_art.py, see CREDITS.md); without them a plainer moon is drawn.
+## Underwater (set_underwater, the dive levels 13b-15b) it draws the water, shafts of light and rising
+## bubbles, with two tiling layers (original art, drawn by tools/make_underwater_art.py): hazy rocks
+## and a wreck far off, and the sandy bed the diver swims over.
 
 const MOON_SKY_ART := "res://private/moon_sky.png"
 const MOON_SURFACE_ART := "res://private/moon_surface.png"
@@ -20,10 +23,20 @@ const MOON_PLANETS := [[Vector2(195, 150), 47.0, Color8(47, 108, 141)], [Vector2
 const MOON_CRATERS := [Rect2(104, 509, 50, 9), Rect2(210, 521, 50, 8), Rect2(470, 520, 70, 9), Rect2(655, 522, 144, 12),
     Rect2(22, 540, 92, 11), Rect2(230, 545, 127, 17), Rect2(430, 562, 215, 27), Rect2(690, 577, 100, 16)]
 
+const WATER_TOP_COLOR := Color8(82, 176, 220)
+const WATER_BOTTOM_COLOR := Color8(30, 84, 124)
+const UNDERWATER_FAR_SPEED := 0.35
+const UNDERWATER_FAR_Y := 190.0
+const UNDERWATER_FLOOR_Y := MOON_SURFACE_Y - 76.0  # the sand (76 rows down the picture) lies at the feet
+const BUBBLES := 26
+
 var up_tex: Texture2D = Cfg.tex("background-up.jpg")
 var down_tex: Texture2D = Cfg.tex("background-down.jpg")
 var moon_sky_tex: Texture2D = null
 var moon_surface_tex: Texture2D = null
+var water_far_tex: Texture2D = Cfg.tex("underwater_far.png")
+var water_floor_tex: Texture2D = Cfg.tex("underwater_floor.png")
+var underwater := false
 var up_w := 0.0
 var down_w := 0.0
 var scroll := 0.0
@@ -47,12 +60,20 @@ func set_moon(value: bool) -> void:
     queue_redraw()
 
 
+func set_underwater(value: bool) -> void:
+    underwater = value
+    queue_redraw()
+
+
 func set_scroll(value: float) -> void:
     scroll = value
     queue_redraw()
 
 
 func _draw() -> void:
+    if underwater:
+        _draw_underwater()
+        return
     if moon:
         _draw_moon()
         return
@@ -69,6 +90,39 @@ func _draw_moon() -> void:
         return
     _tile(moon_sky_tex, scroll * MOON_SKY_SPEED, 0.0)
     _tile(moon_surface_tex, scroll, MOON_SURFACE_Y)
+
+
+func _draw_underwater() -> void:
+    var left := -20.0  # (a margin all round, for the screen shake)
+    var right := Cfg.SCREEN_W + 20.0
+    var bottom := Cfg.SCREEN_H + 20.0
+    draw_polygon(PackedVector2Array([Vector2(left, -20), Vector2(right, -20), Vector2(right, bottom), Vector2(left, bottom)]),
+        PackedColorArray([WATER_TOP_COLOR, WATER_TOP_COLOR, WATER_BOTTOM_COLOR, WATER_BOTTOM_COLOR]))
+    # shafts of light slanting down from the surface
+    for i in 5:
+        var at := fposmod(i * 215.0 - scroll * 0.08 + 18.0 * sin(scroll * 0.008 + i * 2.0), 1075.0) - 140.0
+        var wide := 34.0 + (i % 3) * 18.0
+        draw_polygon(PackedVector2Array([Vector2(at, 0), Vector2(at + wide, 0), Vector2(at + wide + 150.0, 430), Vector2(at + 60.0, 430)]),
+            PackedColorArray([Color(1, 1, 1, 0.10), Color(1, 1, 1, 0.10), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0)]))
+    _tile(water_far_tex, scroll * UNDERWATER_FAR_SPEED, UNDERWATER_FAR_Y)
+    _tile(water_floor_tex, scroll, UNDERWATER_FLOOR_Y)
+    # the surface seen from below: a rippling bright band
+    var ripple := PackedVector2Array([Vector2(left, -20)])
+    for i in 43:
+        var px := left + i * 20.0
+        ripple.append(Vector2(px, 9.0 + 2.5 * sin((px + scroll * 1.3) * 0.055)))
+    ripple.append(Vector2(right, -20))
+    draw_colored_polygon(ripple, Color8(140, 214, 244))
+    ripple.remove_at(0)
+    ripple.remove_at(ripple.size() - 1)
+    draw_polyline(ripple, Color8(214, 244, 255), 2.0, true)
+    for i in BUBBLES:
+        var r := 2.0 + (i % 4)
+        var rise := 0.25 + (i % 5) * 0.09  # px up per px travelled
+        var bx := fposmod(i * 137.0 - scroll * 0.55, 880.0) - 40.0 + 4.0 * sin(scroll * 0.03 + i)
+        var by := 480.0 - fposmod(scroll * rise + i * 89.0, 462.0)
+        draw_arc(Vector2(bx, by), r, 0.0, TAU, 16, Color(0.85, 0.96, 1.0, 0.55), 1.2, true)
+        draw_circle(Vector2(bx - r * 0.35, by - r * 0.35), r * 0.25, Color(1, 1, 1, 0.8))
 
 
 ## One layer repeated across the screen (and a tile to the left, for the screen shake).

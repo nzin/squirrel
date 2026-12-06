@@ -14,6 +14,8 @@ var prev_x := 0.0
 var prev_y := 0.0
 var game_over := false
 var diver := false  # drawn as the diver (Diver Armor run, art installed)
+var swimming := false  # underwater (the dive levels): no ground to jump from, strokes instead
+var helmet := false    # wearing the space helmet (the moon runs); the diver has its own
 var _anim := 0.0
 var armor_frac := 1.0:  # Diver Armor health (1 = full): drawn as a small bar over the diver
     set(v):
@@ -23,7 +25,16 @@ var hurt_flash := 0.0   # physics ticks left of the red tint after a hit
 
 const DIVER_FRAMES := ["res://private/diver_1.png", "res://private/diver_2.png", "res://private/diver_3.png",
     "res://private/diver_4.png", "res://private/diver_5.png"]
+## The squirrel in its space helmet (tools/make_space_squirrel_art.py): squirrel.png at HELMET_SCALE
+## times the size, with room added above and on the right (in squirrel.png pixels).
+const HELMET_ART := "space_squirrel.png"
+const HELMET_PAD_TOP := 24.0
+const HELMET_PAD_RIGHT := 10.0
 const HURT_FLASH_TICKS := 8.0
+const SWIM_STROKE := -4.6    # px per tick upward at the start of a stroke
+const SWIM_SINK := 0.14      # how fast that dies away into sinking (px per tick, per tick)
+const SWIM_MAX_SINK := 1.8
+const SWIM_TOP := 175.0      # as high as it swims: under the surface, clear of the HUD
 const DIVER_FRAME_TICKS := 7.0  # physics ticks per walk-cycle frame
 const DIVER_HEIGHT := 68.0      # drawn height (the physics box stays 40x40)
 const DIVER_SHIFT_X := 12.0     # the art's gun sticks out to the right: nudge it so the body sits on the box
@@ -70,6 +81,27 @@ func set_diver(on: bool) -> void:
     queue_redraw()
 
 
+## Put on (or take off) the space helmet. Only the picture changes, not the 40x40 physics box.
+func set_helmet(on: bool) -> void:
+    helmet = on
+    _show_frame()
+
+
+## The squirrel's own picture (not the diver's), with the helmet when it wears it...
+func plain_texture() -> Texture2D:
+    return Cfg.tex(HELMET_ART if helmet else "squirrel.png")
+
+
+## ...and where it is drawn, relative to x / y: on the box, plus what the helmet adds around it.
+func plain_area() -> Rect2:
+    if not helmet:
+        return Rect2(0.0, 0.0, w, h)
+    var base := Cfg.tex("squirrel.png")
+    var unit := Vector2(w / base.get_width(), h / base.get_height())  # one pixel of squirrel.png
+    var top := HELMET_PAD_TOP * unit.y
+    return Rect2(0.0, -top, w + HELMET_PAD_RIGHT * unit.x, h + top)
+
+
 ## A hit on the armor: tint the sprite red for a few ticks.
 func flash_hurt() -> void:
     hurt_flash = HURT_FLASH_TICKS
@@ -89,10 +121,11 @@ func _show_frame() -> void:
     if sprite == null:
         return
     if not diver:
-        var tex := Cfg.tex("squirrel.png")
+        var tex := plain_texture()
+        var area := plain_area()
         sprite.texture = tex
-        sprite.scale = Vector2(w / tex.get_width(), h / tex.get_height())
-        sprite.position = Vector2(w / 2.0, h / 2.0)
+        sprite.scale = Vector2(area.size.x / tex.get_width(), area.size.y / tex.get_height())
+        sprite.position = area.get_center()
         return
     var art := diver_art()
     var frame_tex: Texture2D = art[int(_anim / DIVER_FRAME_TICKS) % art.size()]
@@ -121,6 +154,7 @@ func reset() -> void:
     velocity_y = 0.0
     is_jumping = false
     game_over = false
+    swimming = false
     visible = true  # (the crocodile may have swallowed it)
     if sprite:
         sprite.rotation = 0.0
@@ -148,9 +182,33 @@ func jump(boxes: Array, clouds: Array) -> void:
         is_jumping = true
 
 
+## Underwater: one stroke upward.
+func stroke() -> void:
+    if swimming and not game_over:
+        velocity_y = SWIM_STROKE
+
+
+## Underwater: a stroke dies away and the diver sinks slowly, between the surface and the sand.
+func _swim() -> void:
+    var ts := Cfg.time_scale
+    velocity_y = minf(velocity_y + SWIM_SINK * ts, SWIM_MAX_SINK)
+    y += velocity_y * ts
+    if y < SWIM_TOP:
+        y = SWIM_TOP
+        velocity_y = maxf(velocity_y, 0.0)
+    elif y >= ground_y:
+        y = ground_y
+        velocity_y = 0.0
+    is_jumping = false
+    _after_move()
+
+
 func update(boxes: Array, clouds: Array) -> void:
     prev_y = y
     prev_x = x
+    if swimming:
+        _swim()
+        return
 
     # No gravity while resting on a platform
     var on_platform := false
@@ -238,6 +296,11 @@ func update(boxes: Array, clouds: Array) -> void:
         velocity_y = 0.0
         is_jumping = false
 
+    _after_move()
+
+
+## The look of the squirrel after a tick's movement.
+func _after_move() -> void:
     sprite.rotation = -PI / 2.0 if game_over else 0.0  # lies on its side
     if diver:
         _anim += Cfg.time_scale

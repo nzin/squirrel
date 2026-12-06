@@ -18,6 +18,9 @@ extends Entity
 ##            platforms) and runs at you shooting its blaster; it can shoot in mid-jump
 ##    throw   raccoon: walks, stands up, throws a nut at you, eats, walks on
 ##    bite    carnivorous plant (water runs): rooted, blinks, lunges and snaps its jaws as you come by
+##    narwhal dive levels (13b-15b): swims at its own depth, blinks while lining its tusk up with you,
+##            then charges straight
+##    mecha   sea bed walker (14b and 15b): walks, stops, blinks and fires a pulse up at where you are
 ##    phoenix night runs: burning ashes scroll in, the phoenix is born from the fire, flies, hovers
 ##            throwing fireballs, then leaves
 ## Kinds marked "private_only" (bee, owl, raccoon, phoenix, snake) use licensed local-only art: see is_available().
@@ -97,6 +100,36 @@ const KINDS := {
                 "res://private/space_tank_4.png", "res://private/space_tank_5.png", "res://private/space_tank_6.png", "res://private/space_tank_7.png",
                 "res://private/space_tank_8.png", "res://private/space_tank_9.png", "res://private/space_tank_10.png",
                 "res://private/space_tank_11.png", "res://private/space_tank_12.png", "res://private/space_tank_13.png"],
+        },
+    },
+    # The narwhal of the dive levels (see _update_narwhal): our own drawing (tools/make_narwhal_art.py:
+    # tail level, up, down). Clean frames of a bought pack can replace it: put them, all on one 2:1
+    # canvas and facing left, in godot/private/narwhal_1..3.png. "air": it floats, nothing holds it up.
+    "narwhal": {
+        "hit": Rect2(0.03, 0.34, 0.80, 0.40), "coins": 8,
+        "w": 160.0, "h": 80.0, "air": true, "hp": 1,
+        "frames": ["narwhal_1.png", "narwhal_2.png", "narwhal_1.png", "narwhal_3.png"],
+        "interval": 0.22, "random_frames": false, "forward": -0.8, "fall_vx": -2.0,
+        "ai": "narwhal",
+        "private": {
+            "frames": ["res://private/narwhal_1.png", "res://private/narwhal_2.png", "res://private/narwhal_1.png",
+                "res://private/narwhal_3.png"],
+        },
+    },
+    # The walker on the sea bed of 14b and 15b (see _update_mecha): our own drawing
+    # (tools/make_sea_mecha_art.py). Frames 1-3: walking, 4-6: shooting. Clean frames of a bought pack
+    # can replace it: put them, all on one 5:4 canvas, facing left, feet on the bottom edge, in
+    # godot/private/sea_mecha_1..6.png.
+    "sea_mecha": {
+        "hit": Rect2(0.22, 0.20, 0.62, 0.80), "coins": 12,
+        "w": 150.0, "h": 120.0, "air": false, "hp": 2,
+        "frames": ["sea_mecha_1.png", "sea_mecha_2.png", "sea_mecha_3.png", "sea_mecha_4.png", "sea_mecha_5.png", "sea_mecha_6.png"],
+        "anim_frames": 3,  # walking loops frames 1-3; the rest is driven by the states
+        "interval": 0.18, "random_frames": false, "forward": -0.6, "fall_vx": -2.0,
+        "ai": "mecha",
+        "private": {
+            "frames": ["res://private/sea_mecha_1.png", "res://private/sea_mecha_2.png", "res://private/sea_mecha_3.png",
+                "res://private/sea_mecha_4.png", "res://private/sea_mecha_5.png", "res://private/sea_mecha_6.png"],
         },
     },
     "bird": {
@@ -281,6 +314,19 @@ const KINDS := {
             "w": 248.0, "h": 210.0, "hit": Rect2(0.30, 0.22, 0.56, 0.76),
         },
     },
+    # The octopus, the boss of the dive level 15b (see _update_octopus). Frames 1-3: attacking, 4-6:
+    # swimming (tentacles drawn together, opening, spread), looking left. Its art is licensed and local-only
+    # (godot/private/octopus_1..6.png, boxes printed by tools/make_octopus_art.py); without it it is
+    # drawn. "hit_attack": while its arms are thrown forward.
+    "boss_octopus": {
+        "hit": Rect2(0.34, 0.07, 0.48, 0.54), "hit_attack": Rect2(0.13, 0.07, 0.68, 0.54), "coins": 90, "boss": true, "octopus": true,
+        "w": 260.0, "h": 268.0, "air": true, "hp": 24,
+        "frames": [], "interval": 0.14, "random_frames": false, "forward": 0.0, "fall_vx": -1.0,
+        "private": {
+            "frames": ["res://private/octopus_1.png", "res://private/octopus_2.png", "res://private/octopus_3.png",
+                "res://private/octopus_4.png", "res://private/octopus_5.png", "res://private/octopus_6.png"],
+        },
+    },
     "boss_virus": {
         "hit": Rect2(0.04, 0.53, 0.84, 0.47), "coins": 80, "boss": true, "lobs_virus": true,
         "w": 210.0, "h": 166.0, "air": false, "hp": 27,
@@ -312,6 +358,44 @@ const TANK_FIRE_POSE := 0.2
 const TANK_PACK_POSE := 0.18
 ## The cannon's mouth as it fires, as fractions of its picture (printed by tools/make_space_tank_art.py).
 const TANK_MUZZLE := Vector2(0.221, 0.502)
+
+## The narwhal: it starts to aim when the diver is this far ahead of its tusk (px), blinks for
+## NARWHAL_AIM_TIME while it moves to the diver's depth, then charges level.
+const NARWHAL_AIM_FROM := 490.0
+const NARWHAL_AIM_TO := 260.0
+const NARWHAL_AIM_TIME := 0.6
+const NARWHAL_AIM_SPEED := 3.0   # px per tick up or down while it aims
+const NARWHAL_CHARGE := 3.5      # px per tick on top of the world's speed
+const NARWHAL_BOB := 8.0
+const NARWHAL_LOWEST := 441.0    # the lowest y: its body just over the sand
+
+## The sea bed walker: it stops to shoot while the diver is at least MECHA_MIN_GAP ahead of it (px),
+## blinks for MECHA_AIM_TIME, then goes through its shooting frames (MECHA_POSE seconds each); the pulse
+## leaves as the first one appears, from the gun's mouth (fractions of its picture, printed by
+## tools/make_sea_mecha_art.py).
+const MECHA_MIN_GAP := 170.0
+const MECHA_AIM_TIME := 0.5
+const MECHA_SHOOT := [3, 4, 5]
+const MECHA_POSE := 0.2
+const MECHA_MUZZLE := Vector2(0.093, 0.633)
+
+## The octopus (boss of 15b): its two loops of art frames, how it swims (px per tick), how long it
+## hovers between attacks and blinks before one (seconds), when in an ink attack each blob leaves, and
+## the point they leave from (fractions of its picture, printed by tools/make_octopus_art.py).
+const OCTOPUS_SWIM := [3, 4, 5, 4]
+const OCTOPUS_ATTACK := [0, 1, 2, 1]
+const OCTOPUS_ENTER_SPEED := 3.0
+const OCTOPUS_FOLLOW := 1.3        # up or down after the diver while it hovers...
+const OCTOPUS_LOCK := 2.5          # ...and to the depth it will attack at, while it blinks
+const OCTOPUS_LUNGE := 8.0
+const OCTOPUS_LUNGE_END := -24.0   # the x at which a lunge turns back (its arms at the left edge)
+const OCTOPUS_RETURN := 5.0
+const OCTOPUS_HOVER_TIME := 2.2
+const OCTOPUS_WARN_TIME := 0.8
+const OCTOPUS_INK_AT := [0.25, 0.65, 1.05]
+const OCTOPUS_INK_TIME := 1.5
+const OCTOPUS_INK := Vector2(0.374, 0.393)
+const OCTOPUS_DEPTHS := Vector2(90.0, 385.0)  # the highest and lowest y it swims at
 
 const DEFEAT_HOP_HEIGHT := 20.0
 
@@ -446,6 +530,8 @@ var max_hp := 1
 var is_boss := false
 var boss_state := "enter"  # enter -> idle -> warn -> charge -> (off screen) enter
 var boss_timer := 0.0
+var _octopus_attacks := 0  # attacks begun: ink and lunges take turns
+var _inked := 0            # blobs spat in this ink attack
 var defeated := false
 var air := false
 var prev_x := 0.0
@@ -565,6 +651,11 @@ func setup(enemy_kind: String, px: float, py: float) -> void:
     if ai == "tank":
         ai_state = "drive"
         ai_timer = randf_range(0.0, 0.25)  # (it stops soon after it shows up)
+    if ai == "narwhal":
+        ai_state = "swim"
+    if ai == "mecha":
+        ai_state = "walk"
+        ai_timer = randf_range(0.0, 0.3)  # (it shoots soon after it shows up)
     if ai == "phoenix":
         ai_state = "ashes"
     if ai == "bite":
@@ -660,6 +751,8 @@ func update(scroll_speed: float, delta: float, target := Rect2()) -> void:
     _blink = Color.WHITE
     if defeated:
         _update_defeated(scroll_speed)
+    elif is_boss and cfg.get("octopus", false):
+        _update_octopus(delta, target)
     elif is_boss and flies():
         _update_flyer_boss(delta)
     elif is_boss:
@@ -684,6 +777,10 @@ func update(scroll_speed: float, delta: float, target := Rect2()) -> void:
                 _update_spaceman(scroll_speed, delta, target)
             "tank":
                 _update_tank(scroll_speed, delta, target)
+            "narwhal":
+                _update_narwhal(scroll_speed, delta, target)
+            "mecha":
+                _update_mecha(scroll_speed, delta, target)
             _:
                 _update_walker(scroll_speed, delta)
                 if ai == "wave":
@@ -1245,6 +1342,75 @@ func _update_boss(scroll_speed: float, delta: float) -> void:
                     _show_frame(0)
 
 
+## The octopus of 15b swims in, then hovers on the right, following the diver up and down. It blinks
+## red and takes one of two attacks in turn: it spits three blobs of ink at the diver, or it lunges
+## across the screen at the depth the diver was at when the blinking began, then swims back. It swims
+## under its own power: the scrolling does not carry it.
+## States: enter -> hover -> warn -> ink -> hover, or warn -> lunge -> return -> hover.
+func _update_octopus(delta: float, target: Rect2) -> void:
+    prev_x = x
+    var ts := Cfg.time_scale
+    var spot := Cfg.SCREEN_W - w - BOSS_STOP_MARGIN
+    var known := target.size != Vector2.ZERO
+    boss_timer += delta
+    match boss_state:
+        "enter":
+            x -= OCTOPUS_ENTER_SPEED * ts
+            if x <= spot:
+                _octopus_to("hover")
+        "hover":
+            x = spot - 24.0 * (1.0 - cos(boss_timer * 2.0)) / 2.0
+            if known:
+                y = move_toward(y, _octopus_depth(target.get_center().y), OCTOPUS_FOLLOW * ts)
+            if known and boss_timer >= OCTOPUS_HOVER_TIME * (0.65 if enraged else 1.0):
+                _octopus_to("warn")
+                shoot_aim = target.get_center()  # locked now: the diver can move while it blinks
+                pending_sound = "warn"
+        "warn":
+            _blink = BLINK_RED if int(boss_timer * 12.0) % 2 == 0 else Color.WHITE
+            y = move_toward(y, _octopus_depth(shoot_aim.y), OCTOPUS_LOCK * ts)
+            if boss_timer >= OCTOPUS_WARN_TIME:
+                _octopus_to("ink" if _octopus_attacks % 2 == 0 else "lunge")
+                _octopus_attacks += 1
+                _inked = 0
+                pending_sound = "stomp"
+        "ink":
+            if _inked < OCTOPUS_INK_AT.size() and boss_timer >= OCTOPUS_INK_AT[_inked]:
+                _inked += 1
+                if known:
+                    shoot_aim = target.get_center()
+                pending_shot = "ink"
+            if boss_timer >= OCTOPUS_INK_TIME:
+                _octopus_to("hover")
+        "lunge":
+            x -= OCTOPUS_LUNGE * (1.15 if enraged else 1.0) * ts
+            if x <= OCTOPUS_LUNGE_END:
+                _octopus_to("return")
+        "return":
+            x = minf(spot, x + OCTOPUS_RETURN * ts)
+            if known:
+                y = move_toward(y, _octopus_depth(target.get_center().y), OCTOPUS_FOLLOW * ts)
+            if x >= spot:
+                _octopus_to("hover")
+    var attacking := boss_state == "ink" or boss_state == "lunge"
+    var loop: Array = OCTOPUS_ATTACK if attacking else OCTOPUS_SWIM
+    var frame: int = loop[int(life / cfg["interval"]) % loop.size()]
+    hitbox = cfg["hit_attack" if attacking else "hit"]
+    if frame != frame_idx:
+        _show_frame(frame)
+
+
+func _octopus_to(state: String) -> void:
+    boss_state = state
+    boss_timer = 0.0
+
+
+## The y that puts the middle of the octopus' body at height `at`, within the water it swims in.
+func _octopus_depth(at: float) -> float:
+    var box: Rect2 = cfg["hit"]
+    return clampf(at - (box.position.y + box.size.y / 2.0) * h, OCTOPUS_DEPTHS.x, OCTOPUS_DEPTHS.y)
+
+
 ## The alien in its flying machine: flies in low, hovers just above the ground (the time to hit it),
 ## climbs while blinking, crosses toward the squirrel high up dropping bombs, flies back and comes
 ## down again. States: enter -> low -> climb -> bomb -> return -> sink -> low. It flies under its own
@@ -1443,6 +1609,73 @@ func _update_tank(scroll_speed: float, delta: float, target: Rect2) -> void:
                 ai_timer = randf_range(1.0, 1.8) / (1.5 if enraged else 1.0)
                 anim_timer = 0.0
                 _show_frame(0)
+    if x + w < 0.0:
+        active = false
+
+
+## The narwhal swims in, bobbing. Once fully in sight with the diver ahead of it, it blinks yellow (the
+## warning) while it moves up or down to the diver's depth, then charges straight on: swim over or under.
+func _update_narwhal(scroll_speed: float, delta: float, target: Rect2) -> void:
+    prev_x = x
+    x -= scroll_speed
+    _animate(delta * (2.0 if ai_state == "charge" else 1.0))
+    match ai_state:
+        "swim":
+            x += _forward()
+            y = base_y + NARWHAL_BOB * sin(life * 2.2)
+            var gap := _gap_to(target)
+            if target.size != Vector2.ZERO and gap > NARWHAL_AIM_TO and gap < NARWHAL_AIM_FROM and x + w <= Cfg.SCREEN_W:
+                ai_state = "aim"
+                ai_timer = 0.0
+                pending_sound = "warn"
+        "aim":
+            ai_timer += delta
+            _blink = BLINK_YELLOW if int(ai_timer * 14.0) % 2 == 0 else Color.WHITE
+            if target.size != Vector2.ZERO:
+                var level := target.get_center().y - (hitbox.position.y + hitbox.size.y / 2.0) * h
+                y = move_toward(y, minf(level, NARWHAL_LOWEST), NARWHAL_AIM_SPEED * Cfg.time_scale)
+            if ai_timer >= NARWHAL_AIM_TIME:
+                ai_state = "charge"
+                pending_sound = "dive"
+        "charge":
+            x -= NARWHAL_CHARGE * speed_mult * Cfg.time_scale
+    if x + w < 0.0:
+        active = false
+
+
+## The sea bed walker strides toward the diver. Fully in sight and not too close, it plants its feet (the
+## world still carries it), blinks yellow (the warning) and fires a pulse at where the diver was when
+## the blinking began, kicking its gun up; then it walks on.
+func _update_mecha(scroll_speed: float, delta: float, target: Rect2) -> void:
+    prev_x = x
+    x -= scroll_speed
+    ai_timer += -delta if ai_state == "walk" else delta  # walking: a countdown; else time in the state
+    match ai_state:
+        "walk":
+            x += _forward()
+            _animate(delta)
+            if ai_timer <= 0.0 and target.size != Vector2.ZERO and _gap_to(target) > MECHA_MIN_GAP and x + w <= Cfg.SCREEN_W:
+                ai_state = "aim"
+                ai_timer = 0.0
+                shoot_aim = target.get_center()  # locked now: the diver can move while it blinks
+                pending_sound = "warn"
+                _show_frame(0)
+        "aim":
+            _blink = BLINK_YELLOW if int(ai_timer * 14.0) % 2 == 0 else Color.WHITE
+            if ai_timer >= MECHA_AIM_TIME:
+                ai_state = "shoot"
+                ai_timer = 0.0
+                pending_shot = "pulse"
+                _show_frame(MECHA_SHOOT[0])
+        "shoot":
+            var i := int(ai_timer / MECHA_POSE)
+            if i >= MECHA_SHOOT.size():
+                ai_state = "walk"
+                ai_timer = randf_range(0.9, 1.6) / (1.5 if enraged else 1.0)
+                anim_timer = 0.0
+                _show_frame(0)
+            elif frame_idx != MECHA_SHOOT[i]:
+                _show_frame(MECHA_SHOOT[i])
     if x + w < 0.0:
         active = false
 
@@ -1702,6 +1935,36 @@ func _draw_tank() -> void:
             draw_circle(Vector2(cx, track.get_center().y), r * 0.45, dark)
 
 
+## The octopus without its art: a big red head and curling arms, thrown forward while it attacks.
+func _draw_octopus() -> void:
+    var dark := Color8(46, 14, 18)
+    var skin := Color8(214, 80, 58)
+    var attacking := frame_idx < 3
+    var spread: float = [0.9, 0.6, 0.75, 0.05, 0.25, 0.6][frame_idx]
+    var root := Vector2(w * 0.55, h * 0.37)
+    for i in 6:
+        var side := i / 5.0 * 2.0 - 1.0  # -1: the arm in front ... 1: the one behind
+        var tip := root + Vector2(side * w * (0.1 + 0.34 * spread), h * (0.52 - 0.2 * spread * absf(side)))
+        if attacking and i < 3:
+            tip = root + Vector2(-w * (0.5 - 0.1 * i), h * (-0.1 + 0.19 * i) + 14.0 * sin(life * 9.0 + i))
+        var bend := (root + tip) / 2.0 + Vector2(-side * 16.0, 18.0 * sin(life * 6.0 + i * 1.7))
+        var arm := PackedVector2Array()
+        for k in 11:
+            var t := k / 10.0
+            arm.append(root.lerp(bend, t).lerp(bend.lerp(tip, t), t))
+        draw_polyline(arm, dark, 17.0, true)
+        draw_polyline(arm, skin, 11.0, true)
+        for k in range(2, 10, 2):
+            draw_circle(arm[k], 3.0, Color8(244, 214, 202))
+    draw_circle(Vector2(w * 0.65, h * 0.21), w * 0.19, dark)
+    draw_circle(Vector2(w * 0.65, h * 0.21), w * 0.19 - 4.0, skin)
+    draw_circle(root, w * 0.11, skin)
+    var eye := Vector2(w * 0.47, h * 0.28)
+    draw_circle(eye, 14.0, dark)
+    draw_circle(eye, 11.0, Color8(244, 236, 232))
+    draw_line(eye - Vector2(7.0, 0.0), eye + Vector2(4.0, 0.0), dark, 5.0)
+
+
 ## The foam where a swimmer breaks the surface, and the ripples it leaves behind.
 func _draw_wake() -> void:
     var line := SWIM_WATERLINE - y
@@ -1720,6 +1983,8 @@ func _draw() -> void:
             _draw_spaceman()
         elif ai == "tank":
             _draw_tank()
+        elif cfg.get("octopus", false):
+            _draw_octopus()
         elif flies():
             _draw_alien()
     if defeated:

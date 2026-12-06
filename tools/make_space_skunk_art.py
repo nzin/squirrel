@@ -28,9 +28,9 @@ RED = (232, 64, 52, 255)
 ORANGE = (255, 160, 40, 255)
 
 
-def helmet(size, cx, cy, ry):
+def helmet(size, cx, cy, ry, wider=WIDER):
     """The back layer (antenna, drawn behind the glass) and the glass with its collar."""
-    rx = ry * WIDER
+    rx = ry * wider
     big = (size[0] * SS, size[1] * SS)
 
     def box(x, y, a, b):
