@@ -59,7 +59,9 @@ documented**: `squirrel.png`, `skunk_*`, `beaver*`, `croco*`, `mole*`, `bird_*`,
 The `space_skunk_*` frames are the `skunk_*` ones with a helmet drawn on by
 [`tools/make_space_skunk_art.py`](tools/make_space_skunk_art.py): the helmet is ours, the skunk under
 it has the same unrecorded origin. So is `space_squirrel.png`, from `squirrel.png`
-([`tools/make_space_squirrel_art.py`](tools/make_space_squirrel_art.py)).
+([`tools/make_space_squirrel_art.py`](tools/make_space_squirrel_art.py)). So are `swimmer_1..2.png`, the
+squirrel in a wetsuit with an oxygen bottle that swims in the dive levels without the Diver Armor
+([`tools/make_swimmer_art.py`](tools/make_swimmer_art.py): drawn there, around the head of `squirrel.png`).
 Before any public release, find where each came from (or replace it) and
 record it here. `misc/` holds the source files of some of them.
 

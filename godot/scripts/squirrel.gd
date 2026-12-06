@@ -14,7 +14,10 @@ var prev_x := 0.0
 var prev_y := 0.0
 var game_over := false
 var diver := false  # drawn as the diver (Diver Armor run, art installed)
-var swimming := false  # underwater (the dive levels): no ground to jump from, strokes instead
+var swimming := false:  # underwater (the dive levels): no ground to jump from, strokes instead
+    set(v):
+        swimming = v
+        _show_frame()
 var helmet := false    # wearing the space helmet (the moon runs); the diver has its own
 var _anim := 0.0
 var armor_frac := 1.0:  # Diver Armor health (1 = full): drawn as a small bar over the diver
@@ -35,6 +38,14 @@ const SWIM_STROKE := -4.6    # px per tick upward at the start of a stroke
 const SWIM_SINK := 0.14      # how fast that dies away into sinking (px per tick, per tick)
 const SWIM_MAX_SINK := 1.8
 const SWIM_TOP := 175.0      # as high as it swims: under the surface, clear of the HUD
+## The squirrel swimming without the armor (tools/make_swimmer_art.py): a wetsuit, fins and an oxygen
+## bottle, two frames of the legs kicking, drawn SWIM_DRAW_W x SWIM_DRAW_H over the 40x40 box.
+const SWIMMER_FRAMES := ["swimmer_1.png", "swimmer_2.png"]
+const SWIM_DRAW_W := 84.0
+const SWIM_DRAW_H := 50.0
+const SWIM_SHIFT_X := 6.0       # the head is in front: nudge the picture so the body sits on the box
+const SWIM_KICK_TICKS := 12.0   # physics ticks per kick (a stroke upward kicks faster)
+const SWIM_MUZZLE := 20.0       # how much further right than the box a swimmer's acorn leaves
 const DIVER_FRAME_TICKS := 7.0  # physics ticks per walk-cycle frame
 const DIVER_HEIGHT := 68.0      # drawn height (the physics box stays 40x40)
 const DIVER_SHIFT_X := 12.0     # the art's gun sticks out to the right: nudge it so the body sits on the box
@@ -117,8 +128,18 @@ func _draw() -> void:
     draw_rect(Rect2(1.0, top + 1.0, (bar_w - 2.0) * f, 3.0), Color(1.0 - f, 0.4 + 0.5 * f, 0.15))
 
 
+## Is it drawn as the swimmer: underwater, without the armor?
+func is_swimmer() -> bool:
+    return swimming and not diver
+
+
 func _show_frame() -> void:
     if sprite == null:
+        return
+    if is_swimmer():
+        sprite.texture = Cfg.tex(SWIMMER_FRAMES[int(_anim / SWIM_KICK_TICKS) % SWIMMER_FRAMES.size()])
+        sprite.scale = Vector2(SWIM_DRAW_W / sprite.texture.get_width(), SWIM_DRAW_H / sprite.texture.get_height())
+        sprite.position = Vector2(w / 2.0 + SWIM_SHIFT_X, h / 2.0)
         return
     if not diver:
         var tex := plain_texture()
@@ -143,7 +164,7 @@ func muzzle_y() -> float:
 
 ## x where a shot leaves the player (the gun's muzzle for the diver).
 func muzzle_x() -> float:
-    return x + w + (DIVER_MUZZLE if diver else 0.0)
+    return x + w + (DIVER_MUZZLE if diver else SWIM_MUZZLE if is_swimmer() else 0.0)
 
 
 func reset() -> void:
@@ -155,6 +176,7 @@ func reset() -> void:
     is_jumping = false
     game_over = false
     swimming = false
+    _anim = 0.0
     visible = true  # (the crocodile may have swallowed it)
     if sprite:
         sprite.rotation = 0.0
@@ -302,8 +324,8 @@ func update(boxes: Array, clouds: Array) -> void:
 ## The look of the squirrel after a tick's movement.
 func _after_move() -> void:
     sprite.rotation = -PI / 2.0 if game_over else 0.0  # lies on its side
-    if diver:
-        _anim += Cfg.time_scale
+    if diver or is_swimmer():
+        _anim += Cfg.time_scale * (2.0 if is_swimmer() and velocity_y < 0.0 else 1.0)
         _show_frame()
     if hurt_flash > 0.0:
         hurt_flash -= Cfg.time_scale

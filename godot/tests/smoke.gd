@@ -332,6 +332,7 @@ func _test_underwater(game: Node) -> void:
     check(game.phase == "shop", "...then comes the shop")
     game._begin_next_run()
     check(game.run == 11 and not game.underwater and not game.background.underwater and not game.squirrel.swimming and not game.armored, "...and run 11, back on land")
+    check(not game.squirrel.is_swimmer() and game.squirrel.sprite.texture == Cfg.tex("squirrel.png"), "...the squirrel is its plain self again")
 
     game.new_game()  # (not quiet: everything is due to appear)
     game.run = 11
@@ -462,6 +463,14 @@ func _test_narwhal(game: Node) -> void:
     game.armor_hp = 1
     game._hurt()
     check(not game.armored and game.squirrel.swimming and game.underwater, "if the armor breaks down there, the squirrel swims on")
+    var sq: Squirrel = game.squirrel
+    var seen_kicks := {}
+    for i in 80:
+        game.invuln_timer = 1.0
+        game.frame(1.0 / 60.0)
+        seen_kicks[sq.sprite.texture] = true
+    check(sq.is_swimmer() and not sq.diver and seen_kicks.size() == 2, "...in a wetsuit with fins and an oxygen bottle, kicking its legs (%d pictures)" % seen_kicks.size())
+    check(absf(sq.sprite.scale.x * sq.sprite.texture.get_width() - Squirrel.SWIM_DRAW_W) < 0.5 and sq.muzzle_x() > sq.x + sq.w, "...drawn at its size, an acorn leaving from its nose")
     game.invuln_timer = 0.0
     game.health = 1
     game._hurt()
