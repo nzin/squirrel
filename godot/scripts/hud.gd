@@ -204,7 +204,7 @@ func refresh(st: Dictionary) -> void:
     bar_bottom.size.y = LETTERBOX * m
     bar_bottom.position.y = Cfg.SCREEN_H - LETTERBOX * m
     # black HUD text would vanish on the black cinematic bars
-    var ink := Color.WHITE if (m > 0.35 or st.get("night", false) or st.get("moon", false)) else Color.BLACK
+    var ink := Color.WHITE if (m > 0.35 or st.get("night", false) or st.get("moon", false) or st.get("underwater", false)) else Color.BLACK
     for l: Label in [score_label, acorn_label, weapon_label, run_label, health_label, fist_label, chestnut_label, bee_label]:
         l.add_theme_color_override("font_color", ink)
 
@@ -214,9 +214,10 @@ func refresh(st: Dictionary) -> void:
     progress_boss_mark.visible = in_run and st["is_boss_run"]
     if in_run:
         var left := ceili(st["time_left"])
-        run_label.text = "%s   %d:%02d" % [Lang.t("RUN %d", [st["run"]]), left / 60, left % 60]
+        var run_name := Lang.t("RUN %d", [st["run"]]) + ("b" if st.get("underwater", false) else "")  # (13b: the dive level)
+        run_label.text = "%s   %d:%02d" % [run_name, left / 60, left % 60]
         if st["boss_max"] > 0:
-            run_label.text = "%s   %s" % [Lang.t("RUN %d", [st["run"]]), Lang.t("BOSS")]
+            run_label.text = "%s   %s" % [run_name, Lang.t("BOSS")]
         progress_fill.size.x = Cfg.SCREEN_W * clampf(st["progress"], 0.0, 1.0)
     var boss_on: bool = in_run and st["boss_max"] > 0
     boss_bg.visible = boss_on

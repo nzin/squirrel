@@ -16,6 +16,8 @@ extends Entity
 ##         it hits the ground it leaves...
 ##   flames  ...a patch of fire that scrolls along with the ground (jump over it)
 ##   bolt  spaceman: a fast blaster bolt aimed at the squirrel (jump, or shoot it down)
+##   ink   octopus boss: a blob of ink spat at the diver (swim out of its way, or shoot it)
+##   pulse  sea bed walker: a ring of green light fired up at the diver (swim out of its way, or shoot it)
 
 const VIRUS_FLIGHT := 75.0  # physics ticks a lobbed virus stays in the air
 const ROCK_FLIGHT := 62.0   # ...and the golem's boulder
@@ -49,6 +51,8 @@ const SPECS := {
     "bomb": {"w": 22.0, "h": 26.0, "speed": 2.5, "gravity": 0.3},   # dropped: drifts forward as it falls
     "flames": {"w": 46.0, "h": 30.0, "speed": 0.0, "gravity": 0.0},  # Game gives it the ground's speed
     "bolt": {"w": 22.0, "h": 10.0, "speed": 9.0, "gravity": 0.0},   # aimed, and fast
+    "pulse": {"w": 24.0, "h": 24.0, "speed": 6.5, "gravity": 0.0},  # aimed, through the water
+    "ink": {"w": 30.0, "h": 30.0, "speed": 6.0, "gravity": 0.0},    # ...as is the octopus' ink
 }
 
 var kind := "gas"
@@ -75,7 +79,7 @@ func setup(shot_kind: String, px: float, py: float, aim: Vector2) -> void:
     h = spec["h"]
     gravity = spec["gravity"]
     var speed: float = spec["speed"]
-    if kind == "fire" or kind == "fireball" or kind == "bolt":
+    if kind == "fire" or kind == "fireball" or kind == "bolt" or kind == "pulse" or kind == "ink":
         vx = aim.x * speed
         vy = aim.y * speed
     elif kind == "virus" or kind == "rock":  # a lob that reaches `aim` (the squirrel's feet) after `flight` ticks
@@ -159,7 +163,7 @@ func update(delta: float) -> void:
     y += vy * ts
     if x + w < -20.0 or x > Cfg.SCREEN_W + 100.0 or y > Cfg.SCREEN_H or y + h < -100.0:
         active = false
-    elif (kind == "nut" or kind == "virus" or kind == "bolt" or kind == "rock") and y + h >= Cfg.SOIL_Y:
+    elif (kind == "nut" or kind == "virus" or kind == "bolt" or kind == "rock" or kind == "pulse" or kind == "ink") and y + h >= Cfg.SOIL_Y:
         active = false  # splat
     elif kind == "bomb" and y + h >= Cfg.SOIL_Y:
         y = Cfg.SOIL_Y - h
@@ -210,6 +214,24 @@ func _draw() -> void:
             draw_line(c - along * 9.0, c + along * 10.0, Color8(120, 220, 255), 5.0, true)
             draw_line(c - along * 4.0, c + along * 9.0, Color.WHITE, 2.0, true)
             draw_circle(c + along * 9.0, 4.0 + sin(age * 40.0), Color8(210, 245, 255))
+        "pulse":  # a throbbing ball of green light inside a ring, bubbles left behind
+            var throb := sin(age * 22.0)
+            var back := -Vector2(vx, vy).normalized()
+            for k in 3:
+                var side := back.orthogonal() * 4.0 * sin(age * 17.0 + k * 2.1)
+                draw_arc(c + back * (17.0 + 10.0 * k) + side, 3.5 - k * 0.7, 0.0, TAU, 12, Color(0.8, 1.0, 0.9, 0.8 - 0.2 * k), 1.2, true)
+            draw_circle(c, w * 0.5 + throb, Color(0.3, 1.0, 0.6, 0.35))
+            draw_arc(c, w * 0.42 + throb, 0.0, TAU, 24, Color8(132, 255, 168), 3.0, true)
+            draw_circle(c, w * 0.22, Color8(226, 255, 232))
+        "ink":  # a wobbling blob of dark ink, drops trailing
+            var wobble := sin(age * 19.0)
+            var tail := -Vector2(vx, vy).normalized()
+            for k in 3:
+                var side := tail.orthogonal() * 5.0 * sin(age * 13.0 + k * 2.3)
+                draw_circle(c + tail * (16.0 + 9.0 * k) + side, 6.0 - 1.5 * k, Color(0.14, 0.08, 0.24, 0.75 - 0.18 * k))
+            draw_circle(c, w * 0.5 + wobble, Color(0.2, 0.1, 0.34, 0.55))
+            draw_circle(c + Vector2(2.0 * wobble, -1.0), w * 0.38, Color8(30, 18, 48))
+            draw_circle(c + Vector2(-4.0, -5.0), w * 0.1, Color8(150, 120, 200))
         "flames":  # three flickering tongues of fire on the ground
             for k in 3:
                 var tongue := h * (0.75 + 0.25 * sin(age * 17.0 + k * 2.4)) * (1.0 if k == 1 else 0.75)

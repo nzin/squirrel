@@ -39,9 +39,17 @@ folder and add a row here. CC0 / CC-BY music would be fine too (CC-BY needs attr
 
 ## Original artwork
 
-None any more: the only sprites drawn by us (the owl, an earlier hedgehog, fox, bee and dwarf) were
-replaced. The characters are either inherited prototype art (next section) or licensed
-art kept out of the repository (see "Local-only licensed art").
+The underwater background of the dive levels (13b-15b), `underwater_far.png` and
+`underwater_floor.png`, is ours: drawn from scratch by
+[`tools/make_underwater_art.py`](tools/make_underwater_art.py). So is the narwhal that swims there,
+`narwhal_1..3.png`, by [`tools/make_narwhal_art.py`](tools/make_narwhal_art.py), and the walker on
+its sea bed, `sea_mecha_1..6.png`, by [`tools/make_sea_mecha_art.py`](tools/make_sea_mecha_art.py),
+and the treasure chest found there, `treasure_chest_full.png` and `treasure_chest_empty.png`, by
+[`tools/make_treasure_chest_art.py`](tools/make_treasure_chest_art.py).
+
+None of the characters is: the sprites we once drew (the owl, an earlier hedgehog, fox, bee and
+dwarf) were replaced. They are either inherited prototype art (next section) or licensed art kept
+out of the repository (see "Local-only licensed art").
 
 ## Inherited artwork - origin not recorded
 
@@ -50,7 +58,8 @@ documented**: `squirrel.png`, `skunk_*`, `beaver*`, `croco*`, `mole*`, `bird_*`,
 `ptero*`, `tree*`, `cloud*`, `rainbow_acorn.png`, `background*.jpg`.
 The `space_skunk_*` frames are the `skunk_*` ones with a helmet drawn on by
 [`tools/make_space_skunk_art.py`](tools/make_space_skunk_art.py): the helmet is ours, the skunk under
-it has the same unrecorded origin.
+it has the same unrecorded origin. So is `space_squirrel.png`, from `squirrel.png`
+([`tools/make_space_squirrel_art.py`](tools/make_space_squirrel_art.py)).
 Before any public release, find where each came from (or replace it) and
 record it here. `misc/` holds the source files of some of them.
 
@@ -91,6 +100,10 @@ without it.
 | `private/moon_sky.png`, `private/moon_surface.png` | the looping moon background of runs 16-18: a slow starry sky with planets, and the cratered ground (made by `tools/make_moon_art.py` from the source picture kept in `misc/moon/`) | a plainer drawn moon |
 | `private/space_tank_1..13.png` | the space tank of the moon runs (16-18): 3 frames driving, 4 getting ready, 3 firing and 3 packing up (made by `tools/make_space_tank_art.py` from 13 source images kept in `misc/space_tank/`) | a drawn tank |
 | `private/golem_1..11.png` | the rock golem, boss of run 18: 3 frames walking, 4 of its slam and 4 of its throw (made by `tools/make_golem_art.py` from 11 source images kept in `misc/golem/`) | a giant croco |
+| `private/octopus_1..6.png` | the octopus, boss of 15b: 3 frames attacking and 3 swimming, mirrored (made by `tools/make_octopus_art.py` from 6 source images kept in `misc/octopus/`) | a drawn octopus |
+| `private/narwhal_1..3.png` | optional: clean frames of a bought narwhal (tail level, up, down), on one 2:1 canvas, facing left | our own drawn narwhal (`assets/narwhal_1..3.png`) |
+| `private/sea_mecha_1..6.png` | optional: clean frames of a bought underwater walker (3 walking, 3 shooting), on one 5:4 canvas, facing left, feet on the bottom edge | our own drawn walker (`assets/sea_mecha_1..6.png`) |
+| `private/treasure_chest_full.png`, `treasure_chest_empty.png` | optional: clean pictures of a bought treasure chest (open and full, open and empty), both on the same 19:16 canvas, standing on the bottom edge | our own drawn chest (`assets/treasure_chest_*.png`) |
 | `private/boar_1..3.png` | the second boss (run 6, 30, ...) with a cleaver-wielding boar, 3 frames for a pseudo animation | a giant croco |
 
 The acorn pictures were cut out of screenshots too (flat gray background with faint diagonal lines); their pack and licence are **not recorded yet**: fill them in and buy the pack before sharing any build.

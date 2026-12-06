@@ -74,6 +74,22 @@ const PLANT_SPAWN_DISTANCE := 2400  # carnivorous plants on the floor of the wat
 ## The water runs (13-15): the ground has water holes, with wooden platforms (Plank) on two levels.
 const WATER_FROM_RUN := 13
 const WATER_TO_RUN := 15
+const NARWHAL_FIRST := 450         # px swum before the first narwhal of a dive level
+const NARWHAL_SPAWN_DISTANCE := 800
+const NARWHAL_DEPTHS := Vector2(160.0, 430.0)  # the highest and lowest y they swim in at
+const SEA_MECHA_FROM_RUN := 14     # the dive levels with a walker on the sea bed: 14b and 15b
+const SEA_MECHA_FIRST := 900       # px swum before the first one
+const SEA_MECHA_SPAWN_DISTANCE := 1400
+const PULSE_MAX_RISE := 1.2        # radians: how steeply up the walker's gun can fire...
+const PULSE_MAX_DIP := 0.2         # ...and how far below level
+const SEA_BOSS_START_Y := 200.0    # where the octopus of 15b swims in
+const SEA_ACORN_DISTANCE := 800    # px between the rainbow acorns drifting by during its fight
+const CHEST_FIRST := 600           # px swum before the first treasure chest on the sea bed
+const CHEST_SPAWN_DISTANCE := 3300  # px to the next one (11 s)...
+const CHEST_SPAWN_SPREAD := 600     # ...and up to this much more
+const ACORNS_PER_CHEST := 12
+const CHEST_POPUPS := 5            # acorns seen popping out of a chest
+const DIVE_SWIM_Y := 205.0         # where the diver starts in the underwater level: up near the surface
 const WATER_RESPAWN_DELAY := 1.9  # the crocodile gets to finish its meal before the squirrel gets back up
 const WATER_LEAP := 45.0          # how high a ground opponent jumps to get over a water hole
 const DIVER_WADE := 16.0          # how much lower the diver is drawn while it wades across
@@ -240,6 +256,12 @@ var next_terrain := TERRAIN_FIRST
 var terrain_count := 0             # stretches of terrain spawned in this run
 var croc: CrocBite = null          # the squirrel is being eaten (until it respawns)
 var water_safe := false            # held up by the water: it was wading (diver) or punching (fist) when it got there
+var underwater := false            # in the dive level of a water run (13b-15b), see _enter_underwater
+var next_narwhal := 0.0            # scroll_offset at which the next one swims in (dive levels only)
+var next_sea_mecha := 0.0          # ...and at which the next walker comes along the sea bed
+var next_sea_acorn := 0.0          # ...and the next rainbow acorn of the underwater boss fight
+var next_chest := 0.0              # ...and the next treasure chest of a dive level
+var chests: Array[TreasureChest] = []
 var torches: Array[Torch] = []     # night-mode scenery
 var enemies: Array[Enemy] = []
 var ridden: Enemy = null       # the bird the squirrel is riding (it keeps its place on screen until the next jump)
@@ -318,10 +340,17 @@ static func first_health() -> int:
     return int(raw) if raw.is_valid_int() and int(raw) > 0 else Weapons.START_HEALTH
 
 
+## Does a new game begin wearing the Diver Armor? With START_WITH_ARMOR=1 it does (handy to try a
+## dive: START_AT=13 START_WITH_ARMOR=1).
+static func first_armor() -> bool:
+    return OS.get_environment("START_WITH_ARMOR").strip_edges() == "1"
+
+
 ## Brand new game: no coins, no weapons, no upgrades, run 1 (or START_AT, see first_run).
 func new_game() -> void:
     loadout = Loadout.new()
     loadout.base_health = first_health()
+    loadout.armor_ready = first_armor()
     run = first_run()
     score = 0
     paused = false
@@ -387,6 +416,7 @@ func start_run() -> void:
     boss_spawned = false
     boss_down_time = -1.0
     boss_blasts_fired = 0
+    underwater = false
     announce_text = ""
     announce_timer = 0.0
     acorns = loadout.acorns_for_next_run()  # kept from the previous run (see Loadout)
@@ -448,6 +478,7 @@ func start_run() -> void:
     _clear(clouds)
     _clear(rainbows)
     _clear(life_pickups)
+    _clear(chests)
     invuln_timer = 0.0
     life_spawned = false
     # about every other run hides a 1UP heart on the top cloud row
@@ -461,11 +492,13 @@ func start_run() -> void:
 
     squirrel.reset()
     squirrel.set_diver(armored)
+    squirrel.set_helmet(Game.is_moon_run(run))
     squirrel.armor_frac = 1.0
     bees.reset()
     _update_bees(0.0)
     Cfg.gravity_scale = Cfg.MOON_GRAVITY if Game.is_moon_run(run) else 1.0
     background.set_moon(Game.is_moon_run(run))
+    background.set_underwater(false)
     background.set_scroll(0.0)
 
 
@@ -519,11 +552,14 @@ func _boss_explosions() -> void:
 func _spawn_boss() -> void:
     boss_spawned = true
     var tier := run / BOSS_EVERY - 1
-    boss = Enemy.create_boss(tier, Cfg.SPAWN_X, 0.0)
+    if underwater:  # 15b has its own boss, the octopus, in mid water
+        boss = Enemy.create("boss_octopus", Cfg.SPAWN_X, SEA_BOSS_START_Y)
+    else:
+        boss = Enemy.create_boss(tier, Cfg.SPAWN_X, 0.0)
+        boss.y = Enemy.ALIEN_LOW_Y if boss.flies() else Cfg.SOIL_Y - boss.h
     boss.scale_for_run(run)  # (bosses only learn to enrage from run 4)
-    boss.y = Enemy.ALIEN_LOW_Y if boss.flies() else Cfg.SOIL_Y - boss.h
     boss.sync()
-    layers["front" if boss.flies() else "ground"].add_child(boss)  # (a flyer passes in front of the clouds)
+    layers["front" if boss.flies() or underwater else "ground"].add_child(boss)  # (a flyer passes in front of the clouds)
     enemies.append(boss)
     acorns = maxi(acorns, BOSS_AMMO)
     _clear_terrain_ahead()  # the boss fights on solid ground
@@ -615,6 +651,10 @@ func _platforms() -> Array:
 
 
 func do_jump() -> void:
+    if squirrel.swimming:  # underwater the jump key is a swimming stroke
+        squirrel.stroke()
+        audio.sfx("jump")
+        return
     if armored:  # the diver armor is too heavy to jump in
         return
     var before := squirrel.velocity_y
@@ -883,7 +923,7 @@ static func fist_time_scale(t: float) -> float:
 
 ## Press F: spend one charge and start the slow-motion punch. False if it can't start.
 func use_fist() -> bool:
-    if fist_active or loadout.fists <= 0 or phase != "run" or paused or squirrel.game_over:
+    if fist_active or loadout.fists <= 0 or phase != "run" or paused or squirrel.game_over or underwater:
         return false
     loadout.fists -= 1
     fist_active = true
@@ -1029,7 +1069,8 @@ func _spawn_ghost() -> void:
     _ghost_tick += 1
     if _ghost_tick % 2 != 0:
         return
-    var g := Ghost.create(Cfg.tex("squirrel.png"), squirrel.x, squirrel.y, squirrel.w, squirrel.h)
+    var area := squirrel.plain_area()
+    var g := Ghost.create(squirrel.plain_texture(), squirrel.x + area.position.x, squirrel.y + area.position.y, area.size.x, area.size.y)
     layers["player"].add_child(g)
     layers["player"].move_child(g, 0)  # behind the squirrel
     ghosts.append(g)
@@ -1114,6 +1155,9 @@ func frame(delta: float) -> void:
 
     if not squirrel.game_over:
         scroll_offset += sp
+    if not squirrel.game_over and underwater:  # nothing of the land comes along down there
+        _spawn_sea_creatures()
+    elif not squirrel.game_over:
         _spawn_terrain()
         _spawn_plants()
         _spawn_boxes()
@@ -1148,9 +1192,10 @@ func frame(delta: float) -> void:
 
     var on_cloud := squirrel.velocity_y >= 0.0 and squirrel.stands_on(clouds)
     if not squirrel.game_over:
-        _spawn_rainbow()
-        _spawn_life_pickup()
-        _spawn_ptero(on_cloud)
+        if not underwater:
+            _spawn_rainbow()
+            _spawn_life_pickup()
+            _spawn_ptero(on_cloud)
         _update_shots()
 
     # world objects only move while alive; dead ones are still pruned
@@ -1216,6 +1261,11 @@ func frame(delta: float) -> void:
             lp.update(sp, gd)
         if not lp.active:
             _drop(life_pickups, lp)
+    for t: TreasureChest in chests.duplicate():
+        if live:
+            t.update(sp, gd)
+        if not t.active:
+            _drop(chests, t)
     _maintain_clouds()
 
     _update_bees(gd)  # before the hazards: a bee may fell an opponent in time
@@ -1261,6 +1311,8 @@ func _respawn() -> void:
         if wh.x < 420.0:
             _drop(water, wh)
     squirrel.reset()
+    if underwater:  # a new life goes on down there
+        _start_swimming()
     over_started = false
     over_elapsed = 0.0
     health = loadout.max_health()  # a new life starts at full health
@@ -1325,7 +1377,7 @@ func _hud_state() -> Dictionary:
     var banner_text := ""
     var banner_color := Color.RED
     if phase == "run_complete":
-        var title := Lang.t("BOSS DEFEATED!") if complete_boss else Lang.t("RUN %d COMPLETE", [run])
+        var title := Lang.t("BOSS DEFEATED!") if complete_boss else Lang.t("RUN %db COMPLETE" if underwater else "RUN %d COMPLETE", [run])
         banner_text = "%s\n%s" % [title, Lang.t("+%d coins", [complete_bonus])]
         if complete_life:
             banner_text += "\n" + Lang.t("+1 life")
@@ -1340,7 +1392,7 @@ func _hud_state() -> Dictionary:
         "weapon": weapon_def["name"], "weapon_ammo": weapon_def["ammo"] * (Weapons.GUST_VOLLEYS if gusting else 1),
         "gust": gusting, "bees": loadout.bees_alive(), "bee_life": loadout.bee_life_text(), "chestnuts": loadout.stock_left("chestnut"),
         "run": run, "in_run": phase == "run",
-        "fists": loadout.fists, "lives": loadout.lives, "armored": armored, "armor_hp": armor_hp, "night": Game.is_night(run), "moon": Game.is_moon_run(run),
+        "fists": loadout.fists, "lives": loadout.lives, "armored": armored, "armor_hp": armor_hp, "night": Game.is_night(run), "moon": Game.is_moon_run(run), "underwater": underwater,
         "health": health, "max_health": loadout.max_health(),
         "matrix": clampf((1.0 - Cfg.time_scale) / (1.0 - FIST_SLOW), 0.0, 1.0),
         "time_left": maxf(0.0, RUN_SECONDS - run_time), "progress": run_time / RUN_SECONDS,
@@ -1372,6 +1424,8 @@ func _cloud_holds(c: Cloud, things: Array) -> bool:
 
 ## Keep the cloud rows full to the right of the screen.
 func _maintain_clouds() -> void:
+    if underwater:
+        return
     for row_y: float in Game.cloud_rows(run):
         var rightmost := -1.0
         for c in clouds:
@@ -1542,8 +1596,9 @@ func _swim_water(e: Enemy) -> void:
 
 
 ## A squirrel at ground level over a water hole falls in, and the crocodile gets it: a whole life,
-## however many health points it had. The diver wades across, and so does a squirrel in the middle
-## of a Matrix Fist (until it next leaves the water).
+## however many health points it had. In the Diver Armor it dives instead, into the underwater level
+## (once the boss has arrived it only wades across). A squirrel in the middle of a Matrix Fist gets
+## across too (until it next leaves the water).
 func _check_water() -> void:
     if croc != null:
         return
@@ -1552,6 +1607,9 @@ func _check_water() -> void:
         hole = water_at(squirrel.x + squirrel.w / 2.0)
     if hole == null:
         water_safe = false
+        return
+    if armored and not fist_active and not boss_spawned and not squirrel.game_over:
+        _dive()
         return
     water_safe = water_safe or armored or fist_active
     if water_safe and not squirrel.game_over:
@@ -1571,6 +1629,55 @@ func _fall_in_water(hole: WaterHole) -> void:
     layers["player"].add_child(croc)
     croc.start(squirrel, hole)
     audio.sfx("splat")
+
+
+## The diver goes under: a splash and a fade into the underwater level.
+func _dive() -> void:
+    if fade_dir != 0:
+        return
+    squirrel.position.y = squirrel.y + DIVER_WADE
+    audio.sfx("splat")
+    start_fade(_enter_underwater)
+
+
+## The underwater level of this water run (13b-15b), entered while the screen is black: the world
+## above is gone, the diver swims over the sea bed with nobody about, and the run's clock goes on.
+## Its end is the run's end (the shop, then the next run, back on land).
+func _enter_underwater() -> void:
+    if phase != "run" or boss_spawned:  # (the run's time ran out as it went under)
+        return
+    underwater = true
+    _end_fist()
+    gust_queue.clear()
+    for list: Array in [shots, boxes, trees, water, planks, torches, enemies, enemy_shots, ghosts, punch_fx, popups,
+            clouds, rainbows, life_pickups, chests]:
+        _clear(list)
+    ridden = null
+    water_safe = false
+    invuln_timer = 0.0
+    shake = 0.0
+    scroll_offset = 0.0
+    next_narwhal = NARWHAL_FIRST
+    next_sea_mecha = SEA_MECHA_FIRST
+    next_sea_acorn = 0.0
+    next_chest = CHEST_FIRST
+    run_kinds.clear()
+    background.set_underwater(true)
+    background.set_scroll(0.0)
+    squirrel.reset()
+    squirrel.sprite.modulate.a = 1.0
+    _start_swimming()
+    announce_text = Lang.t("DIVE!")
+    announce_timer = ANNOUNCE_TIME
+
+
+## Put the squirrel (in the armor or, should it have broken, without) swimming near the surface.
+func _start_swimming() -> void:
+    squirrel.set_diver(armored)
+    squirrel.swimming = true
+    squirrel.y = DIVE_SWIM_Y
+    squirrel.prev_y = DIVE_SWIM_Y
+    squirrel.sync()
 
 
 func _end_croc() -> void:
@@ -1678,6 +1785,57 @@ func _spawn_ground_enemies() -> void:
     if run_kinds.has("space_tank") and scroll_offset >= next_tank:
         _spawn_enemy("space_tank")
         next_tank = scroll_offset + _gap(TANK_SPAWN_DISTANCE, 1000)
+
+
+## The opponents of the dive levels: narwhals, at any depth, and from 14b on walkers on the sea bed.
+## Once the boss is there it fights alone, and only acorns drift by.
+func _spawn_sea_creatures() -> void:
+    if boss_spawned:
+        _spawn_sea_acorn()
+        return
+    if scroll_offset >= next_narwhal:
+        _spawn_enemy("narwhal", randf_range(NARWHAL_DEPTHS.x, NARWHAL_DEPTHS.y))
+        next_narwhal = scroll_offset + _gap(NARWHAL_SPAWN_DISTANCE, 800)
+    if run >= SEA_MECHA_FROM_RUN and scroll_offset >= next_sea_mecha:
+        _spawn_enemy("sea_mecha")
+        next_sea_mecha = scroll_offset + _gap(SEA_MECHA_SPAWN_DISTANCE, 900)
+    if scroll_offset >= next_chest:
+        _spawn_chest()
+        next_chest = scroll_offset + randi_range(CHEST_SPAWN_DISTANCE, CHEST_SPAWN_DISTANCE + CHEST_SPAWN_SPREAD)
+
+
+## A full treasure chest, standing on the sea bed.
+func _spawn_chest() -> void:
+    var t := TreasureChest.new()
+    t.place(Cfg.SPAWN_X, Cfg.SOIL_Y - t.h)
+    layers["planks"].add_child(t)  # behind whoever walks or swims past
+    chests.append(t)
+
+
+## The squirrel takes the acorns out of a chest.
+func _loot_chest(t: TreasureChest) -> void:
+    t.collect()
+    audio.sfx("rainbow_collect")
+    acorns += ACORNS_PER_CHEST
+    for i in CHEST_POPUPS:
+        var p := PopupAcorn.new()
+        p.start(t.x, t.y + 16.0, t.w, (i - (CHEST_POPUPS - 1) / 2.0) * 18.0)
+        layers["popups"].add_child(p)
+        popups.append(p)
+
+
+## Nothing else refills the harpoon gun down there: while the underwater boss stands and the diver is
+## short of acorns, rainbow acorns drift by, one at a time.
+func _spawn_sea_acorn() -> void:
+    if boss == null or boss.defeated or acorns >= BOSS_AMMO or scroll_offset < next_sea_acorn:
+        return
+    if rainbows.any(func(r: RainbowAcorn) -> bool: return r.active and not r.collected):
+        return
+    var r := RainbowAcorn.new()
+    r.place(Cfg.SPAWN_X, randf_range(NARWHAL_DEPTHS.x + 40.0, NARWHAL_DEPTHS.y))
+    layers["rainbow"].add_child(r)
+    rainbows.append(r)
+    next_sea_acorn = scroll_offset + SEA_ACORN_DISTANCE
 
 
 func _spawn_birds() -> void:
@@ -1837,6 +1995,15 @@ func _fire_enemy_shot(e: Enemy, kind: String) -> void:
             var to: Vector2 = (e.shoot_aim if e.shoot_aim != Vector2.ZERO else squirrel.rect().get_center()) - muzzle
             var slope := clampf(atan2(to.y, maxf(-to.x, 1.0)), -BOLT_MAX_SLOPE, BOLT_MAX_SLOPE)
             es = EnemyShot.create("bolt", muzzle.x, muzzle.y, Vector2(-cos(slope), sin(slope)))
+        "pulse":  # from the sea bed walker's gun toward where it aimed, within what the gun can reach
+            var mouth := Vector2(e.x, e.y) + Enemy.MECHA_MUZZLE * Vector2(e.w, e.h)
+            var to: Vector2 = e.shoot_aim - mouth
+            var rise := clampf(atan2(-to.y, maxf(-to.x, 1.0)), -PULSE_MAX_DIP, PULSE_MAX_RISE)
+            es = EnemyShot.create("pulse", mouth.x, mouth.y, Vector2(-cos(rise), -sin(rise)))
+        "ink":  # from in front of the octopus, under its eye, at where the diver is
+            var spout := Vector2(e.x, e.y) + Enemy.OCTOPUS_INK * Vector2(e.w, e.h)
+            var way: Vector2 = e.shoot_aim - spout
+            es = EnemyShot.create("ink", spout.x, spout.y, Vector2(minf(way.x, -1.0), way.y).normalized())
         _:  # "fire": aimed at the squirrel
             var from := Vector2(r.position.x, r.get_center().y)
             es = EnemyShot.create("fire", from.x, from.y, (squirrel.rect().get_center() - from).normalized())
@@ -1849,8 +2016,10 @@ func _fire_enemy_shot(e: Enemy, kind: String) -> void:
             audio.sfx("fireball")
         "virus", "rock":
             audio.sfx("throw_pinecone")
-        "bolt":
+        "bolt", "pulse":
             audio.sfx("throw_harpoon", 0.1, -2.0)
+        "ink":
+            audio.sfx("splat", 0.1, -4.0)
 
 
 ## The alien's bomb hits the ground: it blows up and leaves a patch of fire that the ground carries.
@@ -1990,6 +2159,10 @@ func _check_hazards() -> void:
             score += 2
             loadout.add_coins(RAINBOW_COINS)
             break
+
+    for t in chests:
+        if t.active and not t.collected and not squirrel.game_over and t.rect().intersects(sr):
+            _loot_chest(t)
 
     for lp in life_pickups:
         if lp.active and lp.rect().intersects(sr):

@@ -5,7 +5,8 @@
 #   make serve       serve the web build on http://localhost:8000
 #   make macos       export the macOS app     -> godot/build/macos/Squirrel.app (runs full screen)
 #   make run         run the game from source, full screen (START_AT=9 make run: begin at run 9;
-#                    START_WITH_HEALTH_POINTS=5 make run: 5 health points per life)
+#                    START_WITH_HEALTH_POINTS=5 make run: 5 health points per life;
+#                    START_WITH_ARMOR=1 make run: begin in the Diver Armor)
 #   make test        headless smoke test
 #   make sounds      re-synthesize the sound effects and the arcade music
 #

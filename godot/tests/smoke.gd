@@ -15,7 +15,7 @@ func check(cond: bool, msg: String) -> void:
 ## Clear the world and stop all spawning so a test fully controls what is on screen.
 func _quiet(game: Node) -> void:
     game.start_run()
-    for key in ["next_box", "next_tree", "next_skunk", "next_beaver", "next_mole", "next_bird", "next_ptero", "next_croco", "next_life", "next_bee", "next_raccoon", "next_owl", "next_terrain", "next_plant", "next_spaceman", "next_tank"]:
+    for key in ["next_box", "next_tree", "next_skunk", "next_beaver", "next_mole", "next_bird", "next_ptero", "next_croco", "next_life", "next_bee", "next_raccoon", "next_owl", "next_terrain", "next_plant", "next_spaceman", "next_tank", "next_narwhal", "next_sea_mecha", "next_chest"]:
         game.set(key, 1e9)
 
 
@@ -126,6 +126,51 @@ func _test_golem(game: Node) -> void:
     game.new_game()
 
 
+## The squirrel's space helmet on the moon.
+func _test_helmet(game: Node) -> void:
+    print("space helmet")
+    var worn: Array[int] = []
+    for n in range(1, 22):
+        game.new_game()
+        game.run = n
+        game.start_run()
+        if game.squirrel.helmet:
+            worn.append(n)
+    check(worn == [16, 17, 18], "the squirrel wears a space helmet in runs 16-18 only %s" % [worn])
+    game.new_game()
+    game.run = 16
+    _quiet(game)
+    var s: Squirrel = game.squirrel
+    var tex: Texture2D = s.sprite.texture
+    check(tex == Cfg.tex("space_squirrel.png") and s.w == 40.0 and s.h == 40.0 and s.rect().size == Vector2(40, 40), "...drawn with it, its physics box unchanged")
+    var base := Cfg.tex("squirrel.png")
+    var drawn := Vector2(tex.get_size()) * s.sprite.scale
+    var corner := s.sprite.position - drawn / 2.0
+    var unit := Vector2(40.0 / base.get_width(), 40.0 / base.get_height())
+    check(absf(corner.x) < 0.01 and absf(corner.y + Squirrel.HELMET_PAD_TOP * unit.y) < 0.01 and absf(corner.y + drawn.y - 40.0) < 0.01
+        and absf(drawn.x - (base.get_width() + Squirrel.HELMET_PAD_RIGHT) * unit.x) < 0.01,
+        "...the squirrel itself the same size and in the same place, the helmet above and ahead of it")
+    game.loadout.fists = 1
+    game.use_fist()
+    game._spawn_ghost()
+    game._spawn_ghost()
+    check(not game.ghosts.is_empty() and game.ghosts.back().texture == tex, "the Matrix Fist's afterimages wear it too")
+    s.reset()
+    check(s.helmet and s.sprite.texture == tex, "it is still on after losing a life")
+    game.new_game()
+    game.run = 17
+    game.loadout.armor_ready = true
+    game.start_run()
+    game._hurt()
+    game.armor_hp = 1
+    game._hurt()
+    check(not game.armored and s.helmet and s.sprite.texture == tex, "...and when the Diver Armor breaks up there")
+    game.run = 19
+    game.start_run()
+    check(not s.helmet and s.sprite.texture == base and s.sprite.position == Vector2(20, 20), "back on Earth it comes off")
+    game.new_game()
+
+
 ## The space tank of the moon runs.
 func _test_tank(game: Node) -> void:
     print("space tank")
@@ -215,6 +260,485 @@ func _test_tank(game: Node) -> void:
             break
     check(leapt and passed and not game.squirrel.game_over, "one moon jump clears the fireball and the tank behind it")
     game.new_game()
+
+
+## Frames until the screen fade is over.
+func _through_fade(game: Node) -> void:
+    for i in 200:
+        if game.fade_dir == 0:
+            return
+        _water_frame(game)
+
+
+## The dive levels (13b-15b): falling into the water in the Diver Armor.
+func _test_underwater(game: Node) -> void:
+    print("underwater levels")
+    var dt := 1.0 / 60.0
+    _water_world(game, 13)
+    game.loadout.armor_ready = true
+    _quiet(game)
+    game._clear(game.clouds)
+    game.armor_hp = 3
+    game.acorns = 7
+    var lives: int = game.loadout.lives
+    game.spawn_terrain_piece("puddle", 62.0)
+    _water_frame(game)
+    check(game.croc == null and game.fade_dir == 1 and not game.squirrel.game_over, "the diver falls in the water: no crocodile, the screen fades")
+    var clock: float = game.run_time
+    _through_fade(game)
+    game.next_narwhal = 1e9  # (an empty sea while the swimming is tried; no walkers in 13b)
+    game.next_chest = 1e9
+    check(game.underwater and game.background.underwater and game.squirrel.swimming and game.phase == "run", "...and it dives into the underwater level")
+    check(game.loadout.lives == lives and game.armored and game.armor_hp == 3 and game.acorns == 7, "...keeping its lives, armor and acorns")
+    check(absf(game.run_time - clock) < 0.1 and game.water.is_empty() and game.announce_text == "DIVE!", "...on the same clock, the water holes left above")
+    check(game._hud_state()["underwater"] and game.run == 13, "it is still run 13 (shown as 13b)")
+    var y0: float = game.squirrel.y
+    for i in 20:
+        game.frame(dt)
+    check(game.squirrel.y > y0 and game.squirrel.velocity_y <= Squirrel.SWIM_MAX_SINK + 0.001, "left alone, it sinks slowly")
+    for i in 400:
+        game.frame(dt)
+    check(is_equal_approx(game.squirrel.y, game.squirrel.ground_y) and not game.squirrel.is_jumping, "...down to the sea bed")
+    game.do_jump()
+    for i in 10:
+        game.frame(dt)
+    var risen: float = game.squirrel.y
+    check(risen < game.squirrel.ground_y - 20.0, "the jump key is a swimming stroke upward")
+    game.do_jump()
+    for i in 10:
+        game.frame(dt)
+    check(game.squirrel.y < risen - 20.0, "...which can be repeated in mid water")
+    var highest: float = game.squirrel.y
+    for i in 240:
+        if i % 8 == 0:
+            game.do_jump()
+        game.frame(dt)
+        highest = minf(highest, game.squirrel.y)
+    check(is_equal_approx(highest, Squirrel.SWIM_TOP), "...but not out of the water")
+    var shots_before: int = game.shots.size()
+    game.do_throw()
+    check(game.weapon == "harpoon" and game.shots.size() > shots_before, "the harpoon gun works down there")
+    game.loadout.fists = 1
+    check(not game.use_fist() and game.loadout.fists == 1, "the Matrix Fist does not")
+    game.run_time = Game.RUN_SECONDS - 0.01
+    game.frame(dt)
+    game.frame(dt)
+    check(game.phase == "run_complete" and game._hud_state()["banner_text"].begins_with("RUN 13b COMPLETE"), "the end of the clock completes run 13b")
+    for i in 400:
+        game.frame(dt)
+        if game.phase == "shop":
+            break
+    check(game.phase == "shop", "...then comes the shop")
+    game._begin_next_run()
+    check(game.run == 14 and not game.underwater and not game.background.underwater and not game.squirrel.swimming and not game.armored, "...and run 14, back on land")
+
+    game.new_game()  # (not quiet: everything is due to appear)
+    game.run = 14
+    game.start_run()
+    game.armored = true
+    game.armor_hp = 3
+    game._enter_underwater()
+    var met := 0
+    var kinds := {}
+    for i in 1500:
+        game.invuln_timer = 1.0
+        game.frame(dt)
+        for e: Enemy in game.enemies:
+            kinds[e.kind] = true
+        met += game.boxes.size() + game.trees.size() + game.water.size() + game.planks.size() + game.clouds.size() + game.rainbows.size() + game.life_pickups.size() + game.torches.size()
+    check(game.underwater and met == 0 and kinds.size() == 2 and kinds.has("narwhal") and kinds.has("sea_mecha") and not game.squirrel.game_over, "only narwhals and sea bed walkers come along in 14b %s" % [kinds.keys()])
+    var in_sea := {}
+    for n: int in [13, 15]:
+        _water_world(game, n)
+        game.armored = true
+        game.armor_hp = 3
+        game._enter_underwater()
+        var found := {}
+        for i in 1500:
+            game.invuln_timer = 1.0
+            game.frame(dt)
+            for e: Enemy in game.enemies:
+                found[e.kind] = true
+        in_sea[n] = found
+    check(in_sea[13].keys() == ["narwhal"] and in_sea[15].has("sea_mecha") and in_sea[15].has("narwhal"), "...13b has narwhals only, 15b both")
+    _test_narwhal(game)
+    _test_sea_mecha(game)
+    _test_chests(game)
+
+    _water_world(game, 15)
+    game.armored = true
+    game.armor_hp = 3
+    game.spawn_terrain_piece("puddle", 62.0)
+    _water_frame(game)
+    _through_fade(game)
+    check(game.underwater and game._hud_state()["is_boss_run"] and game.boss == null, "run 15b is a boss run")
+    _test_octopus(game)
+
+    _water_world(game, 13)
+    game.spawn_terrain_piece("puddle", 62.0)
+    _water_frame(game)
+    check(game.croc != null and game.fade_dir == 0 and not game.underwater, "without the armor the crocodile still has its meal")
+    OS.set_environment("START_WITH_ARMOR", "1")
+    game.new_game()
+    check(game.armored and game.weapon == "harpoon", "START_WITH_ARMOR=1 starts the game in the Diver Armor")
+    OS.set_environment("START_WITH_ARMOR", "")
+    game.new_game()
+    check(not game.armored, "...and not without it")
+    Lang.current = "fr"
+    check(Lang.t("DIVE!") == "PLONGÉE !" and Lang.t("RUN %db COMPLETE", [13]) == "MANCHE 13b TERMINÉE", "the dive is translated")
+    Lang.current = "en"
+
+
+## A quiet dive level of run 13 with the diver at height `at_y`.
+func _sea(game: Node, at_y: float) -> void:
+    _water_world(game, 13)
+    game.armored = true
+    game.armor_hp = 3
+    game._enter_underwater()
+    game.next_narwhal = 1e9
+    game.next_sea_mecha = 1e9
+    game.next_chest = 1e9
+    game.squirrel.y = at_y
+
+
+## A narwhal coming at a diver who swims as told: `swim` is called with the frame number and the
+## narwhal. Returns the armor lost and the states the narwhal went through.
+func _meet_narwhal(game: Node, at_y: float, from_y: float, swim: Callable) -> Dictionary:
+    _sea(game, at_y)
+    var n: Enemy = game._spawn_enemy("narwhal", from_y)
+    var states: Array[String] = []
+    for i in 260:
+        swim.call(i, n)
+        game.frame(1.0 / 60.0)
+        if states.is_empty() or states.back() != n.ai_state:
+            states.append(n.ai_state)
+        if not game.enemies.has(n):
+            break
+    return {"lost": 3 - game.armor_hp, "states": states}
+
+
+## The narwhal, the opponent of the dive levels.
+func _test_narwhal(game: Node) -> void:
+    print("narwhal")
+    _sea(game, 300.0)
+    var n: Enemy = game._spawn_enemy("narwhal", 200.0)
+    check(n.hp == 5 and n.sprite != null and not game.squirrel.game_over, "a narwhal has 5 hp in run 13, and a picture")
+    var hold := func(_i: int, _n: Enemy) -> void:
+        game.squirrel.y = 330.0
+        game.squirrel.velocity_y = -Squirrel.SWIM_SINK
+    var still := _meet_narwhal(game, 330.0, 170.0, hold)
+    check(still["states"] == ["swim", "aim", "charge"], "it swims in, aims, then charges %s" % [still["states"]])
+    check(still["lost"] == 1, "a diver who holds the same depth is hit once (%d)" % still["lost"])
+    var dodged: Array[int] = []
+    for start: float in [200.0, 330.0, 460.0]:
+        var stroked := [false]
+        var dodge := func(i: int, whale: Enemy) -> void:
+            if whale.ai_state != "charge":
+                game.squirrel.y = start
+                game.squirrel.velocity_y = 0.0
+            elif start > 250.0:  # swim up and over it
+                if not stroked[0] or i % 8 == 0:
+                    game.do_jump()
+                    stroked[0] = true
+        dodged.append(_meet_narwhal(game, start, start - 40.0, dodge)["lost"])
+    check(dodged == [0, 0, 0], "once it charges, swimming out of its way avoids it (top, middle, bed: %s)" % [dodged])
+    _sea(game, 300.0)
+    var target: Enemy = game._spawn_enemy("narwhal", 280.0)
+    game.acorns = 10
+    var coins: int = game.loadout.coins
+    for i in 200:
+        game.squirrel.y = 300.0
+        game.squirrel.velocity_y = 0.0
+        game.invuln_timer = 1.0
+        if i % 12 == 0 and not target.defeated and target.x > 150.0:
+            game.do_throw()
+        game.frame(1.0 / 60.0)
+    check(target.defeated and game.loadout.coins == coins + 8, "five harpoons defeat it, for 8 coins")
+    _sea(game, 300.0)
+    game.armor_hp = 1
+    game._hurt()
+    check(not game.armored and game.squirrel.swimming and game.underwater, "if the armor breaks down there, the squirrel swims on")
+    game.invuln_timer = 0.0
+    game.health = 1
+    game._hurt()
+    for i in 300:
+        game.frame(1.0 / 60.0)
+        if not game.squirrel.game_over:
+            break
+    check(not game.squirrel.game_over and game.squirrel.swimming and game.underwater, "...and after losing a life it is back in the water")
+
+
+## A quiet 15b whose clock has just run out, with the diver at height `at_y`.
+func _octopus_fight(game: Node, at_y: float) -> void:
+    _water_world(game, 15)
+    game.armored = true
+    game.armor_hp = 9
+    game._enter_underwater()
+    game.next_narwhal = 1e9
+    game.next_sea_mecha = 1e9
+    game.next_chest = 1e9
+    game.squirrel.y = at_y
+    game.run_time = Game.RUN_SECONDS - 0.01
+    game.frame(1.0 / 60.0)
+    game.frame(1.0 / 60.0)
+
+
+## One frame with the diver held at height `at_y`.
+func _hold(game: Node, at_y: float) -> void:
+    game.squirrel.y = at_y
+    game.squirrel.velocity_y = -Squirrel.SWIM_SINK
+    game.frame(1.0 / 60.0)
+
+
+## The octopus, boss of 15b.
+func _test_octopus(game: Node) -> void:
+    print("octopus boss (15b)")
+    _octopus_fight(game, 300.0)
+    var o: Enemy = game.boss
+    check(o != null and o.kind == "boss_octopus" and o.hp == 24 and game.underwater and game.phase == "run", "the octopus swims in at the end of 15b, 24 hp")
+    game.hud.refresh(game._hud_state())
+    check(game.hud.run_label.text.begins_with("RUN 15b") and game.hud.run_label.text.ends_with("BOSS"), "...the HUD reads RUN 15b, BOSS (%s)" % game.hud.run_label.text)
+    check(game.acorns >= Game.BOSS_AMMO and game.announce_text == "WARNING: BOSS!" and o.get_parent() == game.layers["front"], "...with a warning, and acorns topped up")
+    var art := Enemy.private_art_available(Enemy.KINDS["boss_octopus"])
+    check((o.sprite != null) == art, "...drawn with its art when installed, else by the game")
+    game.next_narwhal = 0.0
+    game.next_sea_mecha = 0.0
+    var states: Array[String] = []
+    var calm := {}
+    var attack := {}
+    var inks := {}
+    var others := 0
+    for i in 900:
+        game.invuln_timer = 1.0
+        _hold(game, 300.0)
+        if states.is_empty() or states.back() != o.boss_state:
+            states.append(o.boss_state)
+        (attack if o.boss_state in ["ink", "lunge"] else calm)[o.frame_idx] = true
+        for es: EnemyShot in game.enemy_shots:
+            inks[es] = es.kind
+        others = maxi(others, game.enemies.size() - 1)
+    check(states.slice(0, 8) == ["enter", "hover", "warn", "ink", "hover", "warn", "lunge", "return"], "it arrives, hovers, and takes turns spitting ink and lunging %s" % [states.slice(0, 8)])
+    var calm_frames := calm.keys()
+    var attack_frames := attack.keys()
+    calm_frames.sort()
+    attack_frames.sort()
+    check(calm_frames == [3, 4, 5] and attack_frames == [0, 1, 2], "frames 4-6 as it arrives and between attacks, 1-3 attacking %s %s" % [calm_frames, attack_frames])
+    check(inks.size() >= 3 and inks.values().all(func(k: String) -> bool: return k == "ink"), "an ink attack is three blobs (%d spat)" % inks.size())
+    check(others == 0, "the boss fights alone")
+
+    var lost := {}
+    for dodge: bool in [false, true]:
+        for attack_name: String in ["ink", "lunge"]:
+            _octopus_fight(game, 220.0)
+            o = game.boss
+            for i in 700:  # until the blink before that attack
+                game.invuln_timer = 1.0
+                _hold(game, 220.0)
+                if o.boss_state == "warn" and o._octopus_attacks % 2 == (0 if attack_name == "ink" else 1):
+                    break
+            game._clear(game.enemy_shots)
+            game.invuln_timer = 0.0
+            var before: int = game.armor_hp
+            var begun := false
+            var at := 220.0
+            for i in 260:
+                if dodge:  # to the bed while it blinks; against ink, up and away once it has all been spat
+                    at = 200.0 if attack_name == "ink" and begun and o.boss_state != "ink" else 460.0
+                _hold(game, at)
+                begun = begun or o.boss_state == attack_name
+                if begun and o.boss_state == "hover" and game.enemy_shots.is_empty():  # (its ink has landed)
+                    break
+            lost["%s %s" % [attack_name, "dodging" if dodge else "still"]] = before - game.armor_hp
+    check(lost["ink still"] >= 1 and lost["lunge still"] >= 1, "a diver who stays put is hit by the ink and by the lunge %s" % [lost])
+    check(lost["lunge dodging"] == 0 and lost["ink dodging"] < lost["ink still"], "...swimming away avoids them")
+
+    _octopus_fight(game, 300.0)
+    game.acorns = Game.BOSS_AMMO
+    for i in 200:
+        game.invuln_timer = 1.0
+        _hold(game, 300.0)
+    check(game.rainbows.is_empty(), "with a full stock no acorns drift by")
+    game.acorns = 0
+    var got := 0
+    for i in 600:
+        game.invuln_timer = 1.0
+        _hold(game, game.rainbows[0].y - 5.0 if not game.rainbows.is_empty() and not game.rainbows[0].collected else 300.0)
+        got = maxi(got, game.acorns)
+    check(got >= 10, "...short of them, rainbow acorns come to refill the harpoon gun (%d)" % got)
+    o = game.boss
+    game.acorns = 400
+    for i in 1500:
+        game.invuln_timer = 1.0
+        var box: Rect2 = o.rect()
+        _hold(game, clampf(box.get_center().y, Squirrel.SWIM_TOP, game.squirrel.ground_y))
+        if i % 12 == 0 and not o.defeated:
+            game.do_throw()
+        if game.phase != "run":
+            break
+    check(o.defeated and game.phase == "run_complete" and game.complete_boss and game.complete_life, "harpoons defeat it: boss defeated, one more life")
+    for i in 500:
+        game.frame(1.0 / 60.0)
+        if game.phase == "shop":
+            break
+    game._begin_next_run()
+    check(game.run == 16 and not game.underwater and game.boss == null and game.squirrel.helmet, "...then the shop, and the moon")
+    _through_fade(game)
+
+
+## A walker coming along the sea bed of 14b at a diver who is at `depth.call(walker)`. Returns the
+## armor lost, the states it went through, its poses while shooting and its pulses.
+func _meet_mecha(game: Node, depth: Callable) -> Dictionary:
+    _water_world(game, 14)
+    game.armored = true
+    game.armor_hp = 6
+    game._enter_underwater()
+    game.next_narwhal = 1e9
+    game.next_sea_mecha = 1e9
+    game.next_chest = 1e9
+    var m: Enemy = game._spawn_enemy("sea_mecha")
+    var states: Array[String] = []
+    var poses: Array[int] = []
+    var pulses := {}
+    var grounded := true
+    for i in 300:
+        game.squirrel.y = depth.call(m)
+        game.squirrel.velocity_y = -Squirrel.SWIM_SINK
+        game.frame(1.0 / 60.0)
+        if not game.enemies.has(m):
+            break
+        if states.is_empty() or states.back() != m.ai_state:
+            states.append(m.ai_state)
+        if m.ai_state == "shoot" and not poses.has(m.frame_idx):
+            poses.append(m.frame_idx)
+        if m.ai_state == "walk":
+            grounded = grounded and m.frame_idx < 3
+        grounded = grounded and is_equal_approx(m.y + m.h, Cfg.SOIL_Y)
+        for es: EnemyShot in game.enemy_shots:
+            pulses[es] = es.kind
+    return {"lost": 6 - game.armor_hp, "states": states, "poses": poses, "pulses": pulses.values(), "grounded": grounded}
+
+
+## The walker on the sea bed of 14b and 15b.
+func _test_sea_mecha(game: Node) -> void:
+    print("sea bed walker")
+    var high := _meet_mecha(game, func(_m: Enemy) -> float: return 240.0)
+    check(high["states"].slice(0, 4) == ["walk", "aim", "shoot", "walk"] and high["grounded"], "it walks the sea bed, stops to aim and shoot, walks on %s" % [high["states"]])
+    check(high["poses"] == [3, 4, 5] and high["pulses"] == ["pulse"], "...frames 1-3 walking, 4-6 shooting, one pulse")
+    check(high["lost"] == 1, "its pulse finds a diver who stays where it aimed, high up (%d)" % high["lost"])
+    var moved := [false]
+    var dodge := func(m: Enemy) -> float:
+        moved[0] = moved[0] or m.ai_state != "walk"
+        return 320.0 if moved[0] else 220.0
+    check(_meet_mecha(game, dodge)["lost"] == 0, "...and misses one who swims away while it blinks")
+    var bed := _meet_mecha(game, func(m: Enemy) -> float: return 460.0 if m.ai_state == "walk" and m.x < 330.0 else 240.0 if m.x > 330.0 else 460.0)
+    check(bed["lost"] >= 1, "walking into a diver on the bed costs armor")
+    _water_world(game, 14)
+    game.armored = true
+    game.armor_hp = 3
+    game._enter_underwater()
+    game.next_narwhal = 1e9
+    game.next_sea_mecha = 1e9
+    game.next_chest = 1e9
+    var m: Enemy = game._spawn_enemy("sea_mecha")
+    check(m.hp == 6 and m.sprite != null, "a walker has 6 hp in run 14, and a picture")
+    game.weapon = "harpoon"
+    game.acorns = 20
+    var coins: int = game.loadout.coins
+    for i in 220:
+        game.squirrel.y = 440.0
+        game.squirrel.velocity_y = 0.0
+        game.invuln_timer = 1.0
+        if i % 10 == 0 and not m.defeated and m.x < Cfg.SCREEN_W:
+            game.do_throw()
+        game.frame(1.0 / 60.0)
+    check(m.defeated and game.loadout.coins == coins + 12, "six harpoons from low down defeat it, for 12 coins")
+
+
+## Swim on the sea bed until the chest has gone by, or for 400 frames. Returns the most acorns popping
+## out seen at once.
+func _swim_past(game: Node, chest: TreasureChest, at_y: float) -> int:
+    var popped := 0
+    for i in 400:
+        _hold(game, at_y)
+        popped = maxi(popped, game.popups.size())
+        if not game.chests.has(chest):
+            break
+    return popped
+
+
+## The treasure chests of the dive levels.
+func _test_chests(game: Node) -> void:
+    print("treasure chests")
+    _sea(game, 250.0)
+    game.next_chest = 0.0
+    _hold(game, 250.0)
+    check(game.chests.size() == 1 and is_equal_approx(game.chests[0].y + game.chests[0].h, Cfg.SOIL_Y) and not game.chests[0].collected, "a full treasure chest stands on the sea bed")
+    var chest: TreasureChest = game.chests[0]
+    var heaped: Texture2D = chest.picture
+    check(heaped != null and heaped == TreasureChest.art(TreasureChest.FULL), "...holding its picture")
+    game.next_chest = 1e9
+    game.acorns = 3
+    _swim_past(game, chest, 250.0)
+    check(game.acorns == 3 and not game.chests.has(chest), "swimming over it takes nothing, and it scrolls away")
+    _sea(game, 250.0)
+    var bed: float = game.squirrel.ground_y
+    chest = TreasureChest.new()
+    chest.place(500.0, Cfg.SOIL_Y - chest.h)
+    game.layers["planks"].add_child(chest)
+    game.chests.append(chest)
+    game.acorns = 3
+    var coins: int = game.loadout.coins
+    var seen := [false]
+    var popped := 0
+    for i in 400:
+        _hold(game, bed)
+        popped = maxi(popped, game.popups.size())
+        if chest.collected and not seen[0]:
+            seen[0] = true
+            check(game.acorns == 3 + Game.ACORNS_PER_CHEST and Game.ACORNS_PER_CHEST == 12, "touching it gives 12 acorns (%d)" % game.acorns)
+        if not game.chests.has(chest):
+            break
+    check(seen[0] and game.acorns == 15 and popped == Game.CHEST_POPUPS and game.loadout.coins == coins, "...once only, with acorns popping out, and no coins")
+    check(chest.collected and chest.picture == TreasureChest.art(TreasureChest.EMPTY) and chest.picture != heaped, "...and it is left empty")
+    _sea(game, 250.0)
+    game.armor_hp = 1
+    game._hurt()
+    game.invuln_timer = 0.0
+    game._spawn_chest()
+    chest = game.chests[0]
+    game.acorns = 0
+    _swim_past(game, chest, bed)
+    check(not game.armored and game.acorns == 12, "...also for a squirrel whose armor has broken")
+    for n: int in [13, 14, 15]:
+        _water_world(game, n)
+        game.armored = true
+        game.armor_hp = 3
+        game._enter_underwater()
+        game.run_time = 3.0  # about as soon as the first water hole can be fallen into
+        var met := {}
+        for i in 3600:
+            game.invuln_timer = 1.0
+            game.frame(1.0 / 60.0)
+            for t: TreasureChest in game.chests:
+                met[t] = true
+            if game.phase != "run" or game.boss_spawned:
+                break
+        check(met.size() >= 4 and met.size() <= 5, "run %db has 4 or 5 chests (%d)" % [n, met.size()])
+    _octopus_fight(game, 250.0)
+    game.next_chest = 0.0
+    for i in 60:
+        game.invuln_timer = 1.0
+        _hold(game, 250.0)
+    check(game.boss != null and game.chests.is_empty(), "no chests turn up in the octopus fight")
+    _water_world(game, 13)
+    game.next_chest = 0.0
+    for i in 60:
+        _water_frame(game)
+    check(not game.underwater and game.chests.is_empty(), "...nor on land")
+    _sea(game, 250.0)
+    game._spawn_chest()
+    game._begin_next_run()
+    check(game.chests.is_empty() and not game.underwater, "a chest does not follow into the next run")
 
 
 ## A quiet run `run_number` with nothing but the squirrel and the clouds taken away (water tests).
@@ -1256,13 +1780,16 @@ func _test_water(game: Node) -> void:
     for i in 15:
         _water_frame(game)
     check(game.croc == null and not game.squirrel.game_over, "on a platform above the water it is safe")
-    _water_world(game, 13)
+    _water_world(game, 15)
+    game.run_time = Game.RUN_SECONDS - 0.01
+    _water_frame(game)
+    _water_frame(game)
     game.armored = true
     game.armor_hp = 1
     game.spawn_terrain_piece("puddle", 62.0)
     for i in 5:
         _water_frame(game)
-    check(game.croc == null and not game.squirrel.game_over, "the diver (who cannot jump) wades across")
+    check(game.boss != null and game.fade_dir == 0 and not game.underwater and game.croc == null and not game.squirrel.game_over, "once the boss is there the diver only wades across")
     game._hurt()
     _water_frame(game)
     check(not game.armored and game.croc == null, "...even if the armor breaks half way")
@@ -3690,12 +4217,14 @@ func _initialize() -> void:
     game.new_game()
 
     _test_water(game)
+    _test_underwater(game)
     _test_alien(game)
     _test_spaceman(game)
     _test_spaceman_platforms(game)
     _test_swimmer(game)
     _test_golem(game)
     _test_tank(game)
+    _test_helmet(game)
 
     DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.save_path))
     print("")
